@@ -46,6 +46,7 @@ class RegistrationDraft {
   String? chosenCity;
   String? chosenHubId;
   String? chosenDuration;
+  String? rentalPlanId;
   int rentalUnits = 1;
   RiderBooking? activeBooking;
   String otpGate = 'register'; // register | book
@@ -84,6 +85,13 @@ class RegistrationDraft {
       riderId!.isNotEmpty;
 
   bool get canBook => phoneVerified && isApproved;
+
+  double get currentDepositAmount {
+    if (depositHeld > 0.009) return depositHeld;
+    final bookingDeposit = activeBooking?.securityDeposit ?? 0;
+    if (bookingDeposit > 0.009) return bookingDeposit;
+    return 0;
+  }
 
   String rtoNomineeName = '';
   String rtoNomineeRelation = 'Father';
@@ -171,12 +179,15 @@ class RegistrationDraft {
     activeBooking = null;
     chosenPlan = null;
     chosenDuration = null;
+    rentalPlanId = null;
     await persist();
     riderSessionTick.value++;
   }
 
   void applyActiveBooking(RiderBooking? mine) {
-    if (mine != null && (mine.completed || mine.cancelled) && dismissedCompleted) {
+    if (mine != null &&
+        (mine.completed || mine.cancelled) &&
+        dismissedCompleted) {
       activeBooking = null;
       persist();
       riderSessionTick.value++;
@@ -200,6 +211,10 @@ class RegistrationDraft {
       chosenDuration = 'Rent To Own';
     } else {
       chosenPlan = 'rental';
+      if (mine.rentalPlanId.isNotEmpty &&
+          CatalogRates.rentalTier(mine.rentalPlanId) != null) {
+        rentalPlanId = mine.rentalPlanId;
+      }
       const modes = ['Hourly', 'Daily', 'Weekly', 'Monthly'];
       if (modes.contains(mine.rentalMode)) {
         chosenDuration = mine.rentalMode;
@@ -242,7 +257,9 @@ class RegistrationDraft {
     if (lookup.instagramId != null) instagramId = lookup.instagramId!;
     if (lookup.facebookId != null) facebookId = lookup.facebookId!;
     approvalStatus = lookup.approvalStatus;
-    bookingEnabled = lookup.bookingEnabled || RiderLookup.isApprovedStatus(lookup.approvalStatus);
+    bookingEnabled =
+        lookup.bookingEnabled ||
+        RiderLookup.isApprovedStatus(lookup.approvalStatus);
     walletAvailable = lookup.walletAvailable;
     walletStatus = lookup.walletStatus;
     persist();
@@ -268,7 +285,9 @@ class RegistrationDraft {
       expectedUid: firebaseUid,
       force: force,
     );
-    if (token != null && token.isNotEmpty && !EvuddyFirebase.jwtExpired(token)) {
+    if (token != null &&
+        token.isNotEmpty &&
+        !EvuddyFirebase.jwtExpired(token)) {
       firebaseIdToken = token;
       final nextRefresh = EvuddyFirebase.lastRefreshToken;
       if (nextRefresh != null && nextRefresh.isNotEmpty) {
@@ -308,8 +327,13 @@ class RegistrationDraft {
       var lookup = await EvuddyApi.lookupRider(phone: phone, idToken: token);
       if (!lookup.found) {
         final retryToken = await freshToken(force: true);
-        if (retryToken != null && retryToken.isNotEmpty && retryToken != token) {
-          lookup = await EvuddyApi.lookupRider(phone: phone, idToken: retryToken);
+        if (retryToken != null &&
+            retryToken.isNotEmpty &&
+            retryToken != token) {
+          lookup = await EvuddyApi.lookupRider(
+            phone: phone,
+            idToken: retryToken,
+          );
         }
       }
       if (lookup.found) applyLookup(lookup);
@@ -334,6 +358,7 @@ class RegistrationDraft {
     resetProfileForNewPhone();
     chosenPlan = null;
     chosenDuration = null;
+    rentalPlanId = null;
     chosenCity = null;
     chosenHubId = null;
     otpGate = 'register';
@@ -383,13 +408,16 @@ class RegistrationDraft {
       chosenHubId = m['chosenHubId']?.toString();
       chosenPlan = m['chosenPlan']?.toString();
       chosenDuration = m['chosenDuration']?.toString();
+      rentalPlanId = m['rentalPlanId']?.toString();
       rentalUnits = m['rentalUnits'] is int
           ? m['rentalUnits'] as int
           : int.tryParse(m['rentalUnits']?.toString() ?? '') ?? rentalUnits;
       rtoNomineeName = m['rtoNomineeName']?.toString() ?? rtoNomineeName;
-      rtoNomineeRelation = m['rtoNomineeRelation']?.toString() ?? rtoNomineeRelation;
+      rtoNomineeRelation =
+          m['rtoNomineeRelation']?.toString() ?? rtoNomineeRelation;
       rtoGuardianName = m['rtoGuardianName']?.toString() ?? rtoGuardianName;
-      rtoEmergencyPhone = m['rtoEmergencyPhone']?.toString() ?? rtoEmergencyPhone;
+      rtoEmergencyPhone =
+          m['rtoEmergencyPhone']?.toString() ?? rtoEmergencyPhone;
       rtoAddress = m['rtoAddress']?.toString() ?? rtoAddress;
       rtoOccupation = m['rtoOccupation']?.toString() ?? rtoOccupation;
       rtoAgreed = m['rtoAgreed'] == true;
@@ -411,6 +439,10 @@ class RegistrationDraft {
           chosenDuration = 'Rent To Own';
         } else if (activeBooking!.rentalMode.isNotEmpty) {
           chosenPlan = 'rental';
+          if (activeBooking!.rentalPlanId.isNotEmpty &&
+              CatalogRates.rentalTier(activeBooking!.rentalPlanId) != null) {
+            rentalPlanId = activeBooking!.rentalPlanId;
+          }
         }
         TripCountdownSync.apply(activeBooking);
       } else {
@@ -445,6 +477,7 @@ class RegistrationDraft {
           'chosenHubId': chosenHubId,
           'chosenPlan': chosenPlan,
           'chosenDuration': chosenDuration,
+          'rentalPlanId': rentalPlanId,
           'rentalUnits': rentalUnits,
           'rtoNomineeName': rtoNomineeName,
           'rtoNomineeRelation': rtoNomineeRelation,

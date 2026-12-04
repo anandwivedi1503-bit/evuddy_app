@@ -22,7 +22,8 @@ class BookEvScreen extends StatefulWidget {
   State<BookEvScreen> createState() => _BookEvScreenState();
 }
 
-class _BookEvScreenState extends State<BookEvScreen> with WidgetsBindingObserver {
+class _BookEvScreenState extends State<BookEvScreen>
+    with WidgetsBindingObserver {
   List<EvuddyCity> cities = [];
   List<EvuddyHub> hubs = [];
   String? city;
@@ -31,6 +32,8 @@ class _BookEvScreenState extends State<BookEvScreen> with WidgetsBindingObserver
   bool loading = true;
   bool refreshing = false;
   String? locationHint;
+  String selectedDuration = registrationDraft.chosenDuration ?? 'Daily';
+  String selectedRentalPlanId = registrationDraft.rentalPlanId ?? 'lite';
   Timer? _poll;
 
   bool get canBook => registrationDraft.canBook;
@@ -87,11 +90,14 @@ class _BookEvScreenState extends State<BookEvScreen> with WidgetsBindingObserver
       if (perm == LocationPermission.denied) {
         perm = await Geolocator.requestPermission();
       }
-      if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
+      if (perm == LocationPermission.denied ||
+          perm == LocationPermission.deniedForever) {
         return;
       }
       final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium),
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+        ),
       );
       if (hubs.isEmpty) return;
       final pick = NearbyHub.nearest(
@@ -108,7 +114,8 @@ class _BookEvScreenState extends State<BookEvScreen> with WidgetsBindingObserver
       setState(() {
         hubId = pick.hub!.id;
         city = pick.city ?? pick.hub!.city;
-        locationHint = 'Using nearest hub · ${pick.hub!.name} (from your location)';
+        locationHint =
+            'Using nearest hub · ${pick.hub!.name} (from your location)';
       });
     } catch (_) {}
   }
@@ -121,7 +128,8 @@ class _BookEvScreenState extends State<BookEvScreen> with WidgetsBindingObserver
       setState(() {
         cities = c;
         hubs = h;
-        city = registrationDraft.chosenCity ?? (c.isEmpty ? null : c.first.name);
+        city =
+            registrationDraft.chosenCity ?? (c.isEmpty ? null : c.first.name);
         hubId = registrationDraft.chosenHubId;
         loading = false;
         _ensureHub();
@@ -158,10 +166,7 @@ class _BookEvScreenState extends State<BookEvScreen> with WidgetsBindingObserver
     if (!mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(text),
-        behavior: SnackBarBehavior.floating,
-      ),
+      SnackBar(content: Text(text), behavior: SnackBarBehavior.floating),
     );
   }
 
@@ -193,19 +198,18 @@ class _BookEvScreenState extends State<BookEvScreen> with WidgetsBindingObserver
     }
     setState(() => error = null);
     final plan = registrationDraft.chosenPlan ?? 'rental';
-    final duration = registrationDraft.chosenDuration;
+    final duration = selectedDuration;
+    final rentalPlanId = selectedRentalPlanId;
     await registrationDraft.startFreshBooking();
     await (registrationDraft
           ..chosenPlan = plan
           ..chosenDuration = duration
+          ..rentalPlanId = rentalPlanId
           ..chosenCity = city
           ..chosenHubId = hubId)
         .persist();
     if (!mounted) return;
-    Navigator.push(
-      context,
-      evuddyRoute(const RideReadyScreen(startNew: true)),
-    );
+    Navigator.push(context, evuddyRoute(const RideReadyScreen(startNew: true)));
   }
 
   void _pickPlan(String plan) {
@@ -235,6 +239,17 @@ class _BookEvScreenState extends State<BookEvScreen> with WidgetsBindingObserver
     _refreshApproval();
   }
 
+  void _selectRentalTier(RentalTier tier) {
+    setState(() {
+      selectedRentalPlanId = tier.id;
+      registrationDraft
+        ..chosenPlan = 'rental'
+        ..chosenDuration = selectedDuration
+        ..rentalPlanId = tier.id;
+    });
+    registrationDraft.persist();
+  }
+
   @override
   Widget build(BuildContext context) {
     final plan = registrationDraft.chosenPlan;
@@ -249,10 +264,12 @@ class _BookEvScreenState extends State<BookEvScreen> with WidgetsBindingObserver
       footer: EvuddyButton(
         sun: true,
         label: !canBook
-            ? (waitingKyc ? 'Waiting for admin approval' : 'Verify mobile to book')
+            ? (waitingKyc
+                  ? 'Waiting for admin approval'
+                  : 'Verify mobile to book')
             : registrationDraft.hasLiveBooking
-                ? 'Resume current trip'
-                : 'Continue to scooters',
+            ? 'Resume current trip'
+            : 'Continue to scooters',
         onPressed: _continue,
       ),
       children: [
@@ -273,12 +290,17 @@ class _BookEvScreenState extends State<BookEvScreen> with WidgetsBindingObserver
               children: [
                 Text(
                   'Open trip ${registrationDraft.activeBooking!.bookingId}',
-                  style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800),
+                  style: GoogleFonts.plusJakartaSans(
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   'Finish this trip before starting another booking.',
-                  style: GoogleFonts.plusJakartaSans(color: Evuddy.muted, height: 1.4),
+                  style: GoogleFonts.plusJakartaSans(
+                    color: Evuddy.muted,
+                    height: 1.4,
+                  ),
                 ),
                 const SizedBox(height: 10),
                 EvuddyGhostButton(
@@ -314,56 +336,62 @@ class _BookEvScreenState extends State<BookEvScreen> with WidgetsBindingObserver
             ),
           ),
         if (!registrationDraft.hasLiveBooking) ...[
-        PlanSelectCard(
-          tag: 'FLEXIBLE',
-          title: 'Normal booking',
-          price: CatalogRates.inr(CatalogRates.daily),
-          unit: '/ day',
-          body: 'Hourly to monthly. GST included.',
-          points: [
-            'Hourly ${CatalogRates.inr(CatalogRates.hourly)}',
-            'Weekly ${CatalogRates.inr(CatalogRates.weekly)}',
-            'Monthly ${CatalogRates.inr(CatalogRates.monthly)}',
-          ],
-          selected: plan == 'rental',
-          onTap: () => _pickPlan('rental'),
-        ),
-        const SizedBox(height: 12),
-        PlanSelectCard(
-          tag: 'OWN AFTER ${CatalogRates.rtoMonths} MONTHS',
-          title: 'Rent to Own',
-          price: CatalogRates.inr(CatalogRates.rtoDaily),
-          unit: '/ day',
-          body:
-              '${CatalogRates.inr(CatalogRates.securityDeposit)} refundable hold. Full fare in one Razorpay pay. Hub OTP pickup.',
-          points: const [
-            '₹2,500 deposit',
-            'One Razorpay pay',
-            'Keep the scooter',
-          ],
-          selected: plan == 'rto',
-          onTap: () => _pickPlan('rto'),
-        ),
-        const SizedBox(height: 22),
-        const SectionLabel('City'),
-        CityRail(
-          cities: cities.map((c) => c.name).toList(),
-          value: city,
-          onChanged: (v) => setState(() {
-            city = v;
-            hubId = null;
-            _ensureHub();
-          }),
-        ),
-        const SizedBox(height: 20),
-        const SectionLabel('Pickup hub'),
-        if (hubsInCity.isEmpty) const InfoNote(text: 'No hub in this city yet.'),
-        for (final h in hubsInCity)
-          HubSelectTile(
-            hub: h,
-            selected: hubId == h.id,
-            onTap: () => setState(() => hubId = h.id),
+          const SectionLabel('EVUDDY rental plans'),
+          const SizedBox(height: 8),
+          DurationRail(
+            value: selectedDuration,
+            rentalPlanId: selectedRentalPlanId,
+            onChanged: (value) => setState(() {
+              selectedDuration = value;
+              registrationDraft
+                ..chosenPlan = 'rental'
+                ..chosenDuration = value;
+              registrationDraft.persist();
+            }),
           ),
+          const SizedBox(height: 14),
+          RentalTierSelector(
+            duration: selectedDuration,
+            selectedTierId: selectedRentalPlanId,
+            onTierChanged: _selectRentalTier,
+          ),
+          const SizedBox(height: 18),
+          const SizedBox(height: 12),
+          PlanSelectCard(
+            tag: 'OWN AFTER ${CatalogRates.rtoMonths} MONTHS',
+            title: 'Rent to Own',
+            price: CatalogRates.inr(CatalogRates.rtoDaily),
+            unit: '/ day',
+            body: 'Choose a refundable deposit at review. Full fare in one Razorpay payment. Hub OTP pickup.',
+            points: const [
+              'Deposit choice at review',
+              'One Razorpay pay',
+              'Keep the scooter',
+            ],
+            selected: plan == 'rto',
+            onTap: () => _pickPlan('rto'),
+          ),
+          const SizedBox(height: 22),
+          const SectionLabel('City'),
+          CityRail(
+            cities: cities.map((c) => c.name).toList(),
+            value: city,
+            onChanged: (v) => setState(() {
+              city = v;
+              hubId = null;
+              _ensureHub();
+            }),
+          ),
+          const SizedBox(height: 20),
+          const SectionLabel('Pickup hub'),
+          if (hubsInCity.isEmpty)
+            const InfoNote(text: 'No hub in this city yet.'),
+          for (final h in hubsInCity)
+            HubSelectTile(
+              hub: h,
+              selected: hubId == h.id,
+              onTap: () => setState(() => hubId = h.id),
+            ),
         ],
       ],
     );

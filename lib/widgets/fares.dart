@@ -12,11 +12,13 @@ class FareOffer {
     required this.price,
     required this.unit,
     required this.hint,
+    this.weeklyPrice,
+    this.monthlyPrice,
+    this.service,
+    this.rentalPlanId,
     this.plan = 'rental',
-    this.featured = false,
     this.asset = Evuddy.yellowScooterAsset,
-    this.fit = BoxFit.contain,
-    this.photoHeight = 104,
+    this.compact = false,
   });
 
   final String id;
@@ -24,61 +26,45 @@ class FareOffer {
   final String price;
   final String unit;
   final String hint;
+  final String? weeklyPrice;
+  final String? monthlyPrice;
+  final String? service;
+  final String? rentalPlanId;
   final String plan;
-  final bool featured;
   final String asset;
-  final BoxFit fit;
-  final double photoHeight;
+  final bool compact;
 }
 
 final fareOffers = <FareOffer>[
+  for (final tier in CatalogRates.rentalTiers)
+    FareOffer(
+      id: 'Daily',
+      label: tier.name,
+      price: CatalogRates.inr(tier.daily),
+      unit: 'per day',
+      hint: tier.swapLabel,
+      weeklyPrice: CatalogRates.inr(tier.weekly),
+      monthlyPrice: CatalogRates.inr(tier.monthly),
+      service: tier.serviceLabel,
+      rentalPlanId: tier.id,
+      asset: Evuddy.yellowScooterAsset,
+    ),
   FareOffer(
     id: 'Hourly',
-    label: 'Hourly',
+    label: 'Hourly rental',
     price: CatalogRates.inr(CatalogRates.hourly),
     unit: 'per hour',
-    hint: 'GST included + ₹2,500 deposit',
-    featured: true,
-    asset: Evuddy.yellowScooterAsset,
-    fit: BoxFit.contain,
+    hint: 'Hourly plan is unchanged',
+    compact: true,
   ),
   FareOffer(
-    id: 'Daily',
-    label: 'Daily',
-    price: CatalogRates.inr(CatalogRates.daily),
-    unit: 'per day',
-    hint: 'GST included + ₹2,500 deposit',
-    asset: Evuddy.riderCityAsset,
-    fit: BoxFit.cover,
-  ),
-  FareOffer(
-    id: 'Weekly',
-    label: 'Weekly',
-    price: CatalogRates.inr(CatalogRates.weekly),
-    unit: 'per week',
-    hint: 'GST included + ₹2,500 deposit',
-    asset: Evuddy.riderEveningAsset,
-    fit: BoxFit.cover,
-  ),
-  FareOffer(
-    id: 'Monthly',
-    label: 'Monthly',
-    price: CatalogRates.inr(CatalogRates.monthly),
-    unit: 'per month',
-    hint: 'GST included + ₹2,500 deposit',
-    asset: Evuddy.sceneFilmAsset,
-    fit: BoxFit.cover,
-  ),
-  FareOffer(
-    id: 'Rent to Own',
-    label: 'Own',
+    id: 'Rent To Own',
+    label: 'Rent to Own',
     price: CatalogRates.inr(CatalogRates.rtoDaily),
     unit: 'per day',
-    hint: '${CatalogRates.rtoMonths} months · ${CatalogRates.inr(CatalogRates.securityDeposit)} hold',
+    hint: '${CatalogRates.rtoMonths} months · refundable deposit at checkout',
     plan: 'rto',
-    asset: Evuddy.yellowScooterAsset,
-    fit: BoxFit.contain,
-    photoHeight: 168,
+    compact: true,
   ),
 ];
 
@@ -93,22 +79,40 @@ class FareGrid extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: FareCard(offer: fareOffers[0], onTap: onPick)),
+            Expanded(
+              child: FareCard(offer: fareOffers[0], onTap: onPick),
+            ),
             const SizedBox(width: 10),
-            Expanded(child: FareCard(offer: fareOffers[1], onTap: onPick)),
+            Expanded(
+              child: FareCard(offer: fareOffers[1], onTap: onPick),
+            ),
           ],
         ),
         const SizedBox(height: 10),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: FareCard(offer: fareOffers[2], onTap: onPick)),
+            Expanded(
+              child: FareCard(offer: fareOffers[2], onTap: onPick),
+            ),
             const SizedBox(width: 10),
-            Expanded(child: FareCard(offer: fareOffers[3], onTap: onPick)),
+            Expanded(
+              child: FareCard(offer: fareOffers[3], onTap: onPick),
+            ),
           ],
         ),
-        const SizedBox(height: 10),
-        FareCard(offer: fareOffers[4], onTap: onPick),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: FareCard(offer: fareOffers[4], onTap: onPick),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FareCard(offer: fareOffers[5], onTap: onPick),
+            ),
+          ],
+        ),
       ],
     );
   }
@@ -121,121 +125,264 @@ class FareCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final featured = offer.featured;
+    final compact = offer.compact;
+    final tierColor = switch (offer.rentalPlanId) {
+      'plus' => const Color(0xFF147A55),
+      'pro' => const Color(0xFF111B35),
+      'prime' => const Color(0xFF8A5A12),
+      _ => Evuddy.greenDeep,
+    };
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: onTap == null
+        onTap: onPick == null
             ? null
             : () {
                 HapticFeedback.selectionClick();
-                onTap!(offer);
+                onPick!(offer);
               },
         borderRadius: BorderRadius.circular(20),
         child: Ink(
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: featured ? Evuddy.ink : Evuddy.line,
-            ),
+            border: Border.all(color: const Color(0xFFE6EAE6)),
             boxShadow: const [
-              BoxShadow(color: Color(0x0C0B1F14), blurRadius: 14, offset: Offset(0, 6)),
+              BoxShadow(
+                color: Color(0x0C0B1F14),
+                blurRadius: 16,
+                offset: Offset(0, 6),
+              ),
             ],
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                height: offer.photoHeight,
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: featured ? Evuddy.rapidoYellow : const Color(0xFFF7F4EA),
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(19)),
+          child: compact
+              ? _CompactFare(offer: offer)
+              : _TierFare(offer: offer, accent: tierColor),
+        ),
+      ),
+    );
+  }
+}
+
+class _TierFare extends StatelessWidget {
+  const _TierFare({required this.offer, required this.accent});
+  final FareOffer offer;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Container(
+        height: 84,
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: const Color(0xFFF5F7F1),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(19)),
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              right: 12,
+              top: 12,
+              child: Icon(
+                Icons.electric_scooter_rounded,
+                color: accent.withValues(alpha: .18),
+                size: 42,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Image.asset(
+                offer.asset,
+                fit: BoxFit.contain,
+                alignment: Alignment.centerLeft,
+              ),
+            ),
+          ],
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 11, 12, 13),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              offer.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: Evuddy.ink,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  offer.price,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 21,
+                    height: 1,
+                    fontWeight: FontWeight.w800,
+                    color: accent,
+                  ),
                 ),
-                child: ClipRRect(
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(19)),
-                  child: Padding(
-                    padding: offer.fit == BoxFit.contain
-                        ? const EdgeInsets.all(8)
-                        : EdgeInsets.zero,
-                    child: Image.asset(
-                      offer.asset,
-                      fit: offer.fit,
-                      alignment: Alignment.center,
-                      filterQuality: FilterQuality.high,
+                const SizedBox(width: 4),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 1),
+                  child: Text(
+                    offer.unit,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: Evuddy.muted,
                     ),
                   ),
                 ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            _RateLine(label: 'Week', value: offer.weeklyPrice!),
+            const SizedBox(height: 3),
+            _RateLine(label: 'Month', value: offer.monthlyPrice!),
+            const SizedBox(height: 8),
+            Text(
+              offer.hint,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 10,
+                height: 1.25,
+                fontWeight: FontWeight.w700,
+                color: Evuddy.ink,
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            offer.label.toUpperCase(),
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 10,
-                              letterSpacing: 0.9,
-                              fontWeight: FontWeight.w800,
-                              color: Evuddy.muted,
-                            ),
-                          ),
-                        ),
-                        if (featured)
-                          Text(
-                            'POPULAR',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 8,
-                              fontWeight: FontWeight.w800,
-                              color: Evuddy.ink,
-                              letterSpacing: 0.4,
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      offer.price,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 22,
-                        height: 1.05,
-                        fontWeight: FontWeight.w800,
-                        color: Evuddy.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      offer.unit,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: Evuddy.muted,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      offer.hint,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 11,
-                        height: 1.25,
-                        fontWeight: FontWeight.w700,
-                        color: Evuddy.greenDeep,
-                      ),
-                    ),
-                  ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              offer.service!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 9,
+                fontWeight: FontWeight.w600,
+                color: Evuddy.muted,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+class _RateLine extends StatelessWidget {
+  const _RateLine({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: Text(
+          label,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+            color: Evuddy.muted,
+          ),
+        ),
+      ),
+      Text(
+        value,
+        style: GoogleFonts.plusJakartaSans(
+          fontSize: 10,
+          fontWeight: FontWeight.w800,
+          color: Evuddy.ink,
+        ),
+      ),
+    ],
+  );
+}
+
+class _CompactFare extends StatelessWidget {
+  const _CompactFare({required this.offer});
+  final FareOffer offer;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(12),
+    child: Row(
+      children: [
+        Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: const Color(0xFFF4F6F2),
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Icon(
+            offer.plan == 'rto' ? Icons.key_rounded : Icons.schedule_rounded,
+            color: Evuddy.greenDeep,
+            size: 20,
+          ),
+        ),
+        const SizedBox(width: 9),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                offer.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: Evuddy.ink,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                offer.hint,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 8,
+                  fontWeight: FontWeight.w600,
+                  color: Evuddy.muted,
                 ),
               ),
             ],
           ),
         ),
-      ),
-    );
-  }
+        const SizedBox(width: 6),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(
+              offer.price,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: Evuddy.greenDeep,
+              ),
+            ),
+            Text(
+              offer.unit,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 8,
+                fontWeight: FontWeight.w600,
+                color: Evuddy.muted,
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
 }

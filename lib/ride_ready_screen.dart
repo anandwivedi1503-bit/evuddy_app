@@ -42,6 +42,8 @@ class RideReadyScreen extends StatefulWidget {
 
 class _RideReadyScreenState extends State<RideReadyScreen> {
   String duration = registrationDraft.chosenDuration ?? 'Daily';
+  String rentalPlanId = registrationDraft.rentalPlanId ?? 'lite';
+  double depositChoice = CatalogRates.securityDeposit.toDouble();
   int rentalUnits = registrationDraft.rentalUnits;
   int wizard = 2;
   bool? firstRideFree;
@@ -107,13 +109,28 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
 
   int get catalogFare => firstRideFreeApplies
       ? 0
-      : CatalogRates.amountForDuration(durationKey, units: rentalUnits);
+      : CatalogRates.amountForDuration(
+          durationKey,
+          units: rentalUnits,
+          rentalPlanId: rentalPlanId,
+        );
 
   double get catalogSecurityDeposit {
+    final savedDeposit = booking?.securityDeposit ?? 0;
+    if (savedDeposit > 0.009) return savedDeposit;
+    return depositChoice;
+  }
+
+  List<double> get depositChoices {
     final configured = selected?.securityDeposit;
-    return configured != null && configured > 0.009
-        ? configured
-        : CatalogRates.securityDeposit.toDouble();
+    final values = <double>{
+      1500,
+      2000,
+      CatalogRates.securityDeposit.toDouble(),
+    };
+    if (configured != null && configured > 0.009) values.add(configured);
+    final sorted = values.toList()..sort();
+    return sorted;
   }
 
   double get catalogPayable => catalogFare + catalogSecurityDeposit;
@@ -440,7 +457,9 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
     try {
       final city = registrationDraft.chosenCity;
       if (city == null || city.trim().isEmpty) {
-        throw ApiException('Choose a service city and pickup hub before browsing scooters.');
+        throw ApiException(
+          'Choose a service city and pickup hub before browsing scooters.',
+        );
       }
       final allHubs = await EvuddyApi.hubs(city: city);
       EvuddyHub? h;
@@ -461,10 +480,13 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
         bikePage = await EvuddyApi.vehiclesPage(city: city);
         cityWideQuery = true;
       }
-      final atHub = bikePage.items
-          .where((v) => h == null || hubMatches(v.currentHub, h))
-          .toList()
-        ..sort((a, b) => b.batteryPercentage.compareTo(a.batteryPercentage));
+      final atHub =
+          bikePage.items
+              .where((v) => h == null || hubMatches(v.currentHub, h))
+              .toList()
+            ..sort(
+              (a, b) => b.batteryPercentage.compareTo(a.batteryPercentage),
+            );
       final wide = h == null;
 
       RiderBooking? mine = booking;
@@ -508,7 +530,9 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
         vehicles = _loadedOlderBikes
             ? [
                 ...atHub,
-                ...vehicles.where((vehicle) => !firstPageIds.contains(vehicle.vehicleId)),
+                ...vehicles.where(
+                  (vehicle) => !firstPageIds.contains(vehicle.vehicleId),
+                ),
               ]
             : atHub;
         cityWideScooters = wide;
@@ -553,7 +577,9 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
     final city = registrationDraft.chosenCity;
     final selectedHub = hub;
     if (city == null || city.trim().isEmpty) {
-      setState(() => error = 'Choose a service city before loading more scooters.');
+      setState(
+        () => error = 'Choose a service city before loading more scooters.',
+      );
       return;
     }
     setState(() => loadingMoreBikes = true);
@@ -569,12 +595,18 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
       );
       if (!mounted) return;
       final atHub = page.items
-          .where((vehicle) => selectedHub == null || hubMatches(vehicle.currentHub, selectedHub))
+          .where(
+            (vehicle) =>
+                selectedHub == null ||
+                hubMatches(vehicle.currentHub, selectedHub),
+          )
           .toList();
       setState(() {
         final known = vehicles.map((vehicle) => vehicle.vehicleId).toSet();
-        vehicles = [...vehicles, ...atHub.where((vehicle) => !known.contains(vehicle.vehicleId))]
-          ..sort((a, b) => b.batteryPercentage.compareTo(a.batteryPercentage));
+        vehicles = [
+          ...vehicles,
+          ...atHub.where((vehicle) => !known.contains(vehicle.vehicleId)),
+        ]..sort((a, b) => b.batteryPercentage.compareTo(a.batteryPercentage));
         bikeCursor = page.nextCursor;
         bikesHaveMore = page.hasMore;
         _loadedOlderBikes = true;
@@ -703,6 +735,8 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
         hub: h,
         city: d.chosenCity ?? h.city,
         rentalMode: rentalMode,
+        rentalPlanId: rental && duration != 'Hourly' ? rentalPlanId : null,
+        securityDeposit: catalogSecurityDeposit,
         duration: rental ? duration : 'Rent To Own',
         rentalUnits: rental ? rentalUnits : 1,
         referenceBy: d.comingThrough,
@@ -711,6 +745,7 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
       );
       registrationDraft
         ..chosenDuration = duration
+        ..rentalPlanId = rentalPlanId
         ..rentalUnits = rentalUnits
         ..applyActiveBooking(created);
       await registrationDraft.persist();
@@ -726,7 +761,7 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
                   ? 'First rental fare is free. Pay the full refundable security deposit to unlock pickup.'
                   : (rental
                         ? 'Scooter reserved. Pay at least 50% of the total to get pickup OTP. Remaining can be paid during the ride.'
-                        : 'Agreement saved. Pay today’s GST-included fare plus the ₹2,500 refundable deposit in one Razorpay payment.'))
+                        : 'Agreement saved. Pay today’s GST-included fare plus the ${CatalogRates.inr(catalogSecurityDeposit)} refundable deposit in one Razorpay payment.'))
             : created.message;
         _fillAmount(created);
       });
@@ -1308,182 +1343,204 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
         }
       },
       child: BookStage(
-      showBack: widget.showBack,
-      onBack: _handleBack,
-      step: b != null && b.bookingId.isNotEmpty ? null : step,
-      of: 4,
-      kicker: b != null && b.bookingId.isNotEmpty
-          ? (b.completed
-                ? 'RIDE COMPLETE'
-                : b.paymentSettled
-                ? 'BOOKING CONFIRMED'
-                : remainingPay
-                ? 'REMAINING PAYMENT'
-                : 'SECURE PAYMENT')
-          : (wizard == 3
-                ? 'BOOKING REVIEW'
-                : (rental ? 'CHOOSE SCOOTER' : 'RENT TO OWN')),
-      title: b != null && b.bookingId.isNotEmpty
-          ? (b.completed
-                ? 'Thank you for riding with Evuddy'
-                : b.paymentSettled
-                ? "You're booked"
-                : remainingPay
-                ? 'Pay the remaining amount'
-                : 'Complete your payment')
-          : (wizard == 3
-                ? 'Review your booking'
-                : (rental
-                      ? 'Pick duration and scooter'
-                      : '${CatalogRates.rtoMonths}-month ownership')),
-      subtitle: b != null && b.bookingId.isNotEmpty
-          ? (b.completed
-                ? 'The yard has taken the scooter back. Rate this trip below. Book another ride when you are ready.'
-                : b.paymentSettled
-                ? 'Payment is complete. Use the OTP below at the selected yard — same as evuddy.com/book-bike.'
-                : remainingPay
-                ? (b.hasPickupOtp || b.pickupOtpVerified
-                      ? 'Pickup OTP is issued. Razorpay will charge only the remaining due.'
-                      : (b.firstRideFree
-                            ? 'The refundable security deposit is paid. Pickup OTP is being prepared.'
-                            : 'The 50% pickup payment is met. Pickup OTP is being prepared; the balance can be paid during the ride.'))
-                : (b.receivedAmount > 0.009 && !b.pickupPaymentMet
-                      ? (b.firstRideFree
-                            ? 'Pay the remaining refundable security deposit (${CatalogRates.inr(b.pickupPaymentTopUp)}) to unlock pickup OTP.'
-                            : 'Pay at least ${CatalogRates.inr(b.pickupPaymentTopUp)} more to unlock pickup OTP. The rest can be paid during the ride.')
-                      : (b.receivedAmount > 0.009
-                            ? 'Pay any remaining on Razorpay or as cash at the yard before ride-end OTP.'
-                            : (b.firstRideFree
-                                  ? 'Your first rental fare is free. Pay the full refundable security deposit with Razorpay to get pickup OTP.'
-                                  : 'Pay at least 50% of the total with Razorpay to get pickup OTP. Remaining can be paid during the ride.'))))
-          : (wizard == 3
-                ? (rental && firstRideFree == null
-                      ? 'Confirming first-ride eligibility and the scooter deposit before reservation.'
-                      : firstRideFreeApplies
-                      ? 'First standard rental fare is free. Pay the full refundable scooter deposit before pickup.'
-                      : 'GST included fare + refundable deposit. Then Razorpay — same as evuddy.com.')
-                : (rental
-                      ? 'Hourly ₹60 · Daily ₹250 GST included. Deposit ₹2,500 held until return.'
-                      : '${CatalogRates.inr(CatalogRates.rtoDaily)}/day · ${CatalogRates.rtoMonths} months · ${CatalogRates.inr(CatalogRates.securityDeposit)} hold.')),
-      error: error,
-      footer: _footer(b),
-      children: [
-        if (loading) const InfoNote(text: 'Loading live scooters…'),
-        if (hub != null)
-          SurfaceCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${hub!.name} · ${hub!.location}',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 16,
+        showBack: widget.showBack,
+        onBack: _handleBack,
+        step: b != null && b.bookingId.isNotEmpty ? null : step,
+        of: 4,
+        kicker: b != null && b.bookingId.isNotEmpty
+            ? (b.completed
+                  ? 'RIDE COMPLETE'
+                  : b.paymentSettled
+                  ? 'BOOKING CONFIRMED'
+                  : remainingPay
+                  ? 'REMAINING PAYMENT'
+                  : 'SECURE PAYMENT')
+            : (wizard == 3
+                  ? 'BOOKING REVIEW'
+                  : (rental ? 'CHOOSE SCOOTER' : 'RENT TO OWN')),
+        title: b != null && b.bookingId.isNotEmpty
+            ? (b.completed
+                  ? 'Thank you for riding with Evuddy'
+                  : b.paymentSettled
+                  ? "You're booked"
+                  : remainingPay
+                  ? 'Pay the remaining amount'
+                  : 'Complete your payment')
+            : (wizard == 3
+                  ? 'Review your booking'
+                  : (rental
+                        ? 'Pick duration and scooter'
+                        : '${CatalogRates.rtoMonths}-month ownership')),
+        subtitle: b != null && b.bookingId.isNotEmpty
+            ? (b.completed
+                  ? 'The yard has taken the scooter back. Rate this trip below. Book another ride when you are ready.'
+                  : b.paymentSettled
+                  ? 'Payment is complete. Use the OTP below at the selected yard — same as evuddy.com/book-bike.'
+                  : remainingPay
+                  ? (b.hasPickupOtp || b.pickupOtpVerified
+                        ? 'Pickup OTP is issued. Razorpay will charge only the remaining due.'
+                        : (b.firstRideFree
+                              ? 'The refundable security deposit is paid. Pickup OTP is being prepared.'
+                              : 'The 50% pickup payment is met. Pickup OTP is being prepared; the balance can be paid during the ride.'))
+                  : (b.receivedAmount > 0.009 && !b.pickupPaymentMet
+                        ? (b.firstRideFree
+                              ? 'Pay the remaining refundable security deposit (${CatalogRates.inr(b.pickupPaymentTopUp)}) to unlock pickup OTP.'
+                              : 'Pay at least ${CatalogRates.inr(b.pickupPaymentTopUp)} more to unlock pickup OTP. The rest can be paid during the ride.')
+                        : (b.receivedAmount > 0.009
+                              ? 'Pay any remaining on Razorpay or as cash at the yard before ride-end OTP.'
+                              : (b.firstRideFree
+                                    ? 'Your first rental fare is free. Pay the full refundable security deposit with Razorpay to get pickup OTP.'
+                                    : 'Pay at least 50% of the total with Razorpay to get pickup OTP. Remaining can be paid during the ride.'))))
+            : (wizard == 3
+                  ? (rental && firstRideFree == null
+                        ? 'Confirming first-ride eligibility and the scooter deposit before reservation.'
+                        : firstRideFreeApplies
+                        ? 'First standard rental fare is free. Pay the full refundable scooter deposit before pickup.'
+                        : 'GST included fare + refundable deposit. Then Razorpay — same as evuddy.com.')
+                  : (rental
+                        ? 'Hourly ₹60 · EVUDDY rental tiers from ₹130/day. Choose swaps and service to match your needs.'
+                        : '${CatalogRates.inr(CatalogRates.rtoDaily)}/day · ${CatalogRates.rtoMonths} months · refundable deposit chosen at review.')),
+        error: error,
+        footer: _footer(b),
+        children: [
+          if (loading) const InfoNote(text: 'Loading live scooters…'),
+          if (hub != null)
+            SurfaceCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${hub!.name} · ${hub!.location}',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${hub!.city} · ${rental ? duration : "Rent to Own"}',
-                  style: GoogleFonts.plusJakartaSans(
-                    color: Evuddy.muted,
-                    fontWeight: FontWeight.w600,
+                  const SizedBox(height: 4),
+                  Text(
+                    '${hub!.city} · ${rental ? duration : "Rent to Own"}',
+                    style: GoogleFonts.plusJakartaSans(
+                      color: Evuddy.muted,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                EvuddyGhostButton(
-                  label: 'Open hub in Maps',
-                  onPressed: () => launchMaps(hub!.mapsQuery),
-                ),
-              ],
+                  const SizedBox(height: 10),
+                  EvuddyGhostButton(
+                    label: 'Open hub in Maps',
+                    onPressed: () => launchMaps(hub!.mapsQuery),
+                  ),
+                ],
+              ),
             ),
-          ),
-        const SizedBox(height: 16),
-        if (b == null && wizard == 2) ...[
-          if (rental)
-            DurationRail(
-              value: duration,
-              onChanged: (v) => setState(() {
-                duration = v;
-                rentalUnits = 1;
-                registrationDraft
-                  ..chosenDuration = v
-                  ..rentalUnits = 1
-                  ..persist();
-                _fillAmount(null);
-              }),
-            ),
-          if (rental) const SizedBox(height: 12),
-          if (rental)
-            RentalUnitsStepper(
-              duration: duration,
-              units: rentalUnits,
-              onChanged: (u) {
-                setState(() {
-                  rentalUnits = u;
-                  registrationDraft.rentalUnits = u;
-                  registrationDraft.persist();
+          const SizedBox(height: 16),
+          if (b == null && wizard == 2) ...[
+            if (rental)
+              DurationRail(
+                value: duration,
+                rentalPlanId: rentalPlanId,
+                onChanged: (v) => setState(() {
+                  duration = v;
+                  rentalUnits = 1;
+                  registrationDraft
+                    ..chosenDuration = v
+                    ..rentalUnits = 1
+                    ..persist();
                   _fillAmount(null);
-                });
-              },
-            ),
-          if (rental) const SizedBox(height: 16),
-          const SectionLabel('Live scooters'),
-          const SizedBox(height: 10),
-          if (!loading && vehicles.isEmpty)
-            const InfoNote(
-              text: 'No scooters are marked Available at the selected service city or hub. Pull to refresh or ask the yard to check the fleet status.',
-            ),
-          if (cityWideScooters && vehicles.isNotEmpty)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 10),
-              child: InfoNote(
-                text: 'Showing every Available scooter in this city. Tap one to book it at its hub — same catalog as evuddy.com/book-bike.',
-              ),
-            ),
-          if (vehicles.isNotEmpty && bikesHaveMore)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: EvuddyGhostButton(
-                label: loadingMoreBikes ? 'Loading scooters…' : 'Load more scooters',
-                onPressed: loadingMoreBikes ? null : _loadOlderBikes,
-              ),
-            ),
-          for (final v in vehicles)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: ScooterPickCard(
-                vehicle: v,
-                selected: selected?.vehicleId == v.vehicleId,
-                fareLabel: rental && firstRideFree == null
-                    ? 'Confirming first-ride price'
-                    : firstRideFreeApplies
-                    ? 'First standard ride free'
-                    : '${CatalogRates.inr(catalogFare)} GST included',
-                onTap: () => setState(() {
-                  selected = v;
-                  for (final x in listedHubs) {
-                    if (hubMatches(v.currentHub, x)) {
-                      hub = x;
-                      registrationDraft
-                        ..chosenHubId = x.id
-                        ..chosenCity = x.city.isNotEmpty
-                            ? x.city
-                            : registrationDraft.chosenCity
-                        ..persist();
-                      break;
-                    }
-                  }
                 }),
               ),
-            ),
+            if (rental) const SizedBox(height: 12),
+            if (rental)
+              RentalTierSelector(
+                duration: duration,
+                selectedTierId: rentalPlanId,
+                onTierChanged: (tier) => setState(() {
+                  rentalPlanId = tier.id;
+                  registrationDraft
+                    ..chosenPlan = 'rental'
+                    ..rentalPlanId = tier.id
+                    ..chosenDuration = duration;
+                  registrationDraft.persist();
+                  _fillAmount(null);
+                }),
+              ),
+            if (rental) const SizedBox(height: 12),
+            if (rental)
+              RentalUnitsStepper(
+                duration: duration,
+                units: rentalUnits,
+                onChanged: (u) {
+                  setState(() {
+                    rentalUnits = u;
+                    registrationDraft.rentalUnits = u;
+                    registrationDraft.persist();
+                    _fillAmount(null);
+                  });
+                },
+              ),
+            if (rental) const SizedBox(height: 16),
+            const SectionLabel('Live scooters'),
+            const SizedBox(height: 10),
+            if (!loading && vehicles.isEmpty)
+              const InfoNote(
+                text: 'No scooters are marked Available at the selected service city or hub. Pull to refresh or ask the yard to check the fleet status.',
+              ),
+            if (cityWideScooters && vehicles.isNotEmpty)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 10),
+                child: InfoNote(
+                  text: 'Showing every Available scooter in this city. Tap one to book it at its hub — same catalog as evuddy.com/book-bike.',
+                ),
+              ),
+            if (vehicles.isNotEmpty && bikesHaveMore)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: EvuddyGhostButton(
+                  label: loadingMoreBikes
+                      ? 'Loading scooters…'
+                      : 'Load more scooters',
+                  onPressed: loadingMoreBikes ? null : _loadOlderBikes,
+                ),
+              ),
+            for (final v in vehicles)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: ScooterPickCard(
+                  vehicle: v,
+                  selected: selected?.vehicleId == v.vehicleId,
+                  fareLabel: rental && firstRideFree == null
+                      ? 'Confirming first-ride price'
+                      : firstRideFreeApplies
+                      ? 'First standard ride free'
+                      : '${CatalogRates.inr(catalogFare)} GST included',
+                  onTap: () => setState(() {
+                    selected = v;
+                    final configured = v.securityDeposit;
+                    depositChoice = configured != null && configured > 0.009
+                        ? configured
+                        : CatalogRates.securityDeposit.toDouble();
+                    for (final x in listedHubs) {
+                      if (hubMatches(v.currentHub, x)) {
+                        hub = x;
+                        registrationDraft
+                          ..chosenHubId = x.id
+                          ..chosenCity = x.city.isNotEmpty
+                              ? x.city
+                              : registrationDraft.chosenCity
+                          ..persist();
+                        break;
+                      }
+                    }
+                  }),
+                ),
+              ),
+          ],
+          if (b == null && wizard == 3) _reviewCard(d),
+          if (b != null) ..._bookingCards(b),
+          if (note != null) ...[
+            const SizedBox(height: 12),
+            InfoNote(text: note!),
+          ],
         ],
-        if (b == null && wizard == 3) _reviewCard(d),
-        if (b != null) ..._bookingCards(b),
-        if (note != null) ...[
-          const SizedBox(height: 12),
-          InfoNote(text: note!),
-        ],
-      ],
       ),
     );
   }
@@ -1542,6 +1599,16 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
                 hub == null ? '—' : '${hub!.name} (${hub!.code})',
               ),
               _ReviewRow('Mode', rentalMode),
+              if (rental && duration != 'Hourly')
+                _ReviewRow(
+                  'EVUDDY plan',
+                  CatalogRates.rentalTier(rentalPlanId)?.name ?? 'EVUDDY Lite',
+                ),
+              if (rental && duration != 'Hourly')
+                _ReviewRow(
+                  'Plan benefits',
+                  '${CatalogRates.rentalTier(rentalPlanId)?.swapLabel ?? ''} · ${CatalogRates.rentalTier(rentalPlanId)?.serviceLabel ?? ''}',
+                ),
               if (rental && rentalUnits > 1)
                 _ReviewRow(
                   'Plan length',
@@ -1555,6 +1622,43 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
               ),
               _ReviewRow('Taxable', CatalogRates.inr(gst.taxable)),
               _ReviewRow('CGST 2.5% + SGST 2.5%', CatalogRates.inr(gst.gst)),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: DropdownButtonFormField<double>(
+                  value: catalogSecurityDeposit,
+                  decoration: InputDecoration(
+                    labelText: 'Refundable security deposit',
+                    helperText: 'Choose a listed amount. Refunded after scooter return and clearance.',
+                    filled: true,
+                    fillColor: const Color(0xFFF7FAF7),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide(color: Evuddy.line),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide(color: Evuddy.line),
+                    ),
+                  ),
+                  items: depositChoices
+                      .map(
+                        (value) => DropdownMenuItem<double>(
+                          value: value,
+                          child: Text(CatalogRates.inr(value)),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: booking != null
+                      ? null
+                      : (value) {
+                          if (value == null) return;
+                          setState(() {
+                            depositChoice = value;
+                            _fillAmount(null);
+                          });
+                        },
+                ),
+              ),
               _ReviewRow(
                 'Security deposit',
                 CatalogRates.inr(catalogSecurityDeposit),
@@ -1788,7 +1892,8 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
         ] else if (b.receivedAmount > 0.009 && !b.pickupPaymentMet) ...[
           const SizedBox(height: 12),
           InfoNote(
-            text: 'Pay at least ${CatalogRates.inr(b.pickupPaymentTopUp)} more to reach 50% of the total and unlock the pickup OTP.',
+            text:
+                'Pay at least ${CatalogRates.inr(b.pickupPaymentTopUp)} more to reach 50% of the total and unlock the pickup OTP.',
           ),
         ] else if (!b.hasPickupOtp &&
             !b.pickupOtpVerified &&
@@ -1905,7 +2010,8 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
         else
           EvuddyField(
             label: 'PAY AMOUNT',
-            hint: 'First payment must be at least ${CatalogRates.inr(_firstPaymentMinimum(b.due))}.',
+            hint:
+                'First payment must be at least ${CatalogRates.inr(_firstPaymentMinimum(b.due))}.',
             controller: amount,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [

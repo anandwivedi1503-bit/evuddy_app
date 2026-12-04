@@ -202,7 +202,7 @@ class _RiderProfileScreenState extends State<RiderProfileScreen> {
             Expanded(
               child: _StatTile(
                 label: 'Deposit',
-                value: CatalogRates.inr(d.depositHeld),
+                value: CatalogRates.inr(d.currentDepositAmount),
                 sub: d.depositLabel,
               ),
             ),

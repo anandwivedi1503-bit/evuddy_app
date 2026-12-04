@@ -256,7 +256,7 @@ class _CommandCenterScreenState extends State<CommandCenterScreen>
         bookingId: id,
         bookingMongoId: live?.mongoId ?? '',
         paymentId: live?.razorpayPaymentId ?? '',
-        amountRupees: d.depositHeld > 0 ? d.depositHeld : CatalogRates.securityDeposit.toDouble(),
+        amountRupees: d.currentDepositAmount,
       );
       if (!mounted) return;
       if (started.needsCheckout && started.order != null) {
@@ -269,7 +269,7 @@ class _CommandCenterScreenState extends State<CommandCenterScreen>
               contact: d.phone,
               customerName: d.fullName,
               email: d.email,
-              rupees: d.depositHeld > 0 ? d.depositHeld : CatalogRates.securityDeposit.toDouble(),
+              rupees: d.currentDepositAmount,
               bookingMongoId: live?.mongoId ?? '',
               idToken: token,
             ),
@@ -382,7 +382,7 @@ class _CommandCenterScreenState extends State<CommandCenterScreen>
             _kpi('Receipts', '${receipts.length}'),
             _kpi('Tickets', '${tickets.length}'),
             _kpi('Wallet', CatalogRates.inr(d.walletAvailable)),
-            _kpi('Deposit', CatalogRates.inr(d.depositHeld)),
+            _kpi('Deposit', CatalogRates.inr(d.currentDepositAmount)),
           ],
         ),
         const SizedBox(height: 16),
@@ -491,7 +491,7 @@ class _CommandCenterScreenState extends State<CommandCenterScreen>
 
   Widget _refunds() {
     final d = registrationDraft;
-    final amount = d.depositHeld > 0 ? d.depositHeld : CatalogRates.securityDeposit.toDouble();
+    final amount = d.currentDepositAmount;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
