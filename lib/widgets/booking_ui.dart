@@ -3,9 +3,244 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../api/evuddy_api.dart';
-import '../theme/evuddy.dart';
 import '../services/user_facing_error.dart';
+import '../theme/evuddy.dart';
 import 'chrome.dart';
+
+class RentalTierSelector extends StatelessWidget {
+  const RentalTierSelector({
+    super.key,
+    required this.duration,
+    required this.selectedTierId,
+    required this.onTierChanged,
+  });
+
+  final String duration;
+  final String selectedTierId;
+  final ValueChanged<RentalTier> onTierChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (duration == 'Hourly')
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF2F5F1),
+              borderRadius: BorderRadius.circular(19),
+              border: Border.all(color: Evuddy.line),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.schedule_rounded, color: Evuddy.greenDeep),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Hourly rental stays the same across plans.',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontWeight: FontWeight.w700,
+                      color: Evuddy.ink,
+                    ),
+                  ),
+                ),
+                Text(
+                  CatalogRates.inr(CatalogRates.hourly),
+                  style: GoogleFonts.plusJakartaSans(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          SizedBox(
+            height: 245,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: CatalogRates.rentalTiers.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 12),
+              itemBuilder: (context, index) {
+                final tier = CatalogRates.rentalTiers[index];
+                final selected = tier.id == selectedTierId;
+                return Semantics(
+                  button: true,
+                  selected: selected,
+                  label:
+                      '${tier.name}, ${CatalogRates.inr(tier.rateFor(duration))} per ${duration.toLowerCase()}, ${tier.swapLabel}, ${tier.serviceLabel}',
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: () => onTierChanged(tier),
+                      borderRadius: BorderRadius.circular(25),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        width: 236,
+                        padding: const EdgeInsets.all(17),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? const Color(0xFF12251A)
+                              : Colors.white,
+                          borderRadius: BorderRadius.circular(25),
+                          border: Border.all(
+                            color: selected
+                                ? const Color(0xFF12251A)
+                                : Evuddy.line,
+                            width: selected ? 1.5 : 1,
+                          ),
+                          boxShadow: selected
+                              ? const [
+                                  BoxShadow(
+                                    color: Color(0x1D102819),
+                                    blurRadius: 22,
+                                    offset: Offset(0, 9),
+                                  ),
+                                ]
+                              : const [
+                                  BoxShadow(
+                                    color: Color(0x0A102819),
+                                    blurRadius: 14,
+                                    offset: Offset(0, 5),
+                                  ),
+                                ],
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    tier.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w800,
+                                      color: selected
+                                          ? Colors.white
+                                          : Evuddy.ink,
+                                    ),
+                                  ),
+                                ),
+                                Icon(
+                                  selected
+                                      ? Icons.check_circle_rounded
+                                      : Icons.circle_outlined,
+                                  size: 19,
+                                  color: selected
+                                      ? const Color(0xFF9BE1B1)
+                                      : Evuddy.muted,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 15),
+                            Text(
+                              CatalogRates.inr(tier.rateFor(duration)),
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 31,
+                                height: 1,
+                                letterSpacing: -1.2,
+                                fontWeight: FontWeight.w800,
+                                color: selected ? Colors.white : Evuddy.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'per ${duration.toLowerCase()} · GST included',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11,
+                                color: selected ? Colors.white60 : Evuddy.muted,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            _TierBenefit(
+                              icon: Icons.battery_charging_full_rounded,
+                              text: tier.swapLabel,
+                              selected: selected,
+                            ),
+                            const SizedBox(height: 10),
+                            _TierBenefit(
+                              icon: Icons.build_circle_outlined,
+                              text: tier.serviceLabel,
+                              selected: selected,
+                            ),
+                            const Spacer(),
+                            Text(
+                              selected ? 'SELECTED PLAN' : 'TAP TO SELECT',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 9,
+                                letterSpacing: 1.3,
+                                fontWeight: FontWeight.w800,
+                                color: selected
+                                    ? const Color(0xFF9BE1B1)
+                                    : Evuddy.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        const SizedBox(height: 8),
+        Text(
+          duration == 'Hourly'
+              ? 'Hourly billing is unchanged. A refundable deposit is added at checkout.'
+              : 'Swipe to compare all four plans. A refundable deposit is added at checkout.',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 11,
+            height: 1.4,
+            color: Evuddy.muted,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TierBenefit extends StatelessWidget {
+  const _TierBenefit({
+    required this.icon,
+    required this.text,
+    required this.selected,
+  });
+  final IconData icon;
+  final String text;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Icon(
+        icon,
+        size: 15,
+        color: selected ? const Color(0xFF9BE1B1) : Evuddy.greenDeep,
+      ),
+      const SizedBox(width: 7),
+      Expanded(
+        child: Text(
+          text,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 11,
+            height: 1.3,
+            fontWeight: FontWeight.w700,
+            color: selected ? Colors.white.withValues(alpha: 0.86) : Evuddy.ink,
+          ),
+        ),
+      ),
+    ],
+  );
+}
 
 /// Rapido-style booking canvas: yellow hero, cream body, sun CTA.
 class BookStage extends StatelessWidget {
@@ -66,10 +301,7 @@ class BookStage extends StatelessWidget {
                   physics: const BouncingScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(18, 18, 18, 20),
                   children: [
-                    if (hero != null) ...[
-                      hero!,
-                      const SizedBox(height: 16),
-                    ],
+                    if (hero != null) ...[hero!, const SizedBox(height: 16)],
                     ...children,
                     if (error != null) ...[
                       const SizedBox(height: 14),
@@ -149,9 +381,12 @@ class _YellowHero extends StatelessWidget {
                 children: [
                   if (showBack)
                     _HeroIcon(
-                      onTap: onBack ?? () {
-                        if (Navigator.canPop(context)) Navigator.pop(context);
-                      },
+                      onTap:
+                          onBack ??
+                          () {
+                            if (Navigator.canPop(context))
+                              Navigator.pop(context);
+                          },
                     )
                   else
                     ClipOval(
@@ -163,12 +398,13 @@ class _YellowHero extends StatelessWidget {
                       ),
                     ),
                   const SizedBox(width: 12),
-                  const Expanded(
-                    child: EvuddyLogo(height: 32),
-                  ),
+                  const Expanded(child: EvuddyLogo(height: 32)),
                   if (step != null)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: Evuddy.ink,
                         borderRadius: BorderRadius.circular(99),
@@ -379,7 +615,9 @@ class PlanSelectCard extends StatelessWidget {
             ),
             boxShadow: [
               BoxShadow(
-                color: selected ? const Color(0x55FFCC00) : const Color(0x14000000),
+                color: selected
+                    ? const Color(0x55FFCC00)
+                    : const Color(0x14000000),
                 blurRadius: 22,
                 offset: const Offset(0, 10),
               ),
@@ -391,7 +629,10 @@ class PlanSelectCard extends StatelessWidget {
               Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
                     decoration: BoxDecoration(
                       color: selected ? Evuddy.ink : const Color(0xFFF3F0E4),
                       borderRadius: BorderRadius.circular(99),
@@ -408,7 +649,9 @@ class PlanSelectCard extends StatelessWidget {
                   ),
                   const Spacer(),
                   Icon(
-                    selected ? Icons.check_circle_rounded : Icons.circle_outlined,
+                    selected
+                        ? Icons.check_circle_rounded
+                        : Icons.circle_outlined,
                     color: Evuddy.ink,
                   ),
                 ],
@@ -465,9 +708,14 @@ class PlanSelectCard extends StatelessWidget {
                 children: [
                   for (final p in points)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
-                        color: selected ? Colors.white.withValues(alpha: 0.55) : const Color(0xFFF7F4EA),
+                        color: selected
+                            ? Colors.white.withValues(alpha: 0.55)
+                            : const Color(0xFFF7F4EA),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
@@ -527,7 +775,10 @@ class CityRail extends StatelessWidget {
               decoration: BoxDecoration(
                 color: sel ? Evuddy.rapidoYellow : Colors.white,
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: sel ? Evuddy.ink : Evuddy.line, width: sel ? 2 : 1),
+                border: Border.all(
+                  color: sel ? Evuddy.ink : Evuddy.line,
+                  width: sel ? 2 : 1,
+                ),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -598,7 +849,9 @@ class HubSelectTile extends StatelessWidget {
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(
-                    color: selected ? Evuddy.rapidoYellow : const Color(0xFFF7F4EA),
+                    color: selected
+                        ? Evuddy.rapidoYellow
+                        : const Color(0xFFF7F4EA),
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: const Icon(Icons.place_rounded, color: Evuddy.ink),
@@ -628,7 +881,9 @@ class HubSelectTile extends StatelessWidget {
                   ),
                 ),
                 Icon(
-                  selected ? Icons.check_circle_rounded : Icons.chevron_right_rounded,
+                  selected
+                      ? Icons.check_circle_rounded
+                      : Icons.chevron_right_rounded,
                   color: Evuddy.ink,
                 ),
               ],
@@ -645,18 +900,32 @@ class DurationRail extends StatelessWidget {
     super.key,
     required this.value,
     required this.onChanged,
+    this.rentalPlanId,
   });
 
   final String value;
   final ValueChanged<String> onChanged;
+  final String? rentalPlanId;
 
   @override
   Widget build(BuildContext context) {
-    const items = [
+    final items = [
       ('Hourly', CatalogRates.hourly, '/hr'),
-      ('Daily', CatalogRates.daily, '/day'),
-      ('Weekly', CatalogRates.weekly, '/wk'),
-      ('Monthly', CatalogRates.monthly, '/mo'),
+      (
+        'Daily',
+        CatalogRates.rateForDuration('Daily', rentalPlanId: rentalPlanId),
+        '/day',
+      ),
+      (
+        'Weekly',
+        CatalogRates.rateForDuration('Weekly', rentalPlanId: rentalPlanId),
+        '/wk',
+      ),
+      (
+        'Monthly',
+        CatalogRates.rateForDuration('Monthly', rentalPlanId: rentalPlanId),
+        '/mo',
+      ),
     ];
     return SizedBox(
       height: 108,
@@ -679,7 +948,10 @@ class DurationRail extends StatelessWidget {
               decoration: BoxDecoration(
                 color: sel ? Evuddy.rapidoYellow : Colors.white,
                 borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: sel ? Evuddy.ink : Evuddy.line, width: sel ? 2 : 1),
+                border: Border.all(
+                  color: sel ? Evuddy.ink : Evuddy.line,
+                  width: sel ? 2 : 1,
+                ),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -775,7 +1047,10 @@ class RiderBadge extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  [phone, if (riderId != null && riderId!.isNotEmpty) riderId].join(' · '),
+                  [
+                    phone,
+                    if (riderId != null && riderId!.isNotEmpty) riderId,
+                  ].join(' · '),
                   style: GoogleFonts.plusJakartaSans(
                     color: Evuddy.muted,
                     fontWeight: FontWeight.w600,
@@ -835,7 +1110,12 @@ class _BookError extends StatelessWidget {
         border: Border.all(color: const Color(0xFFFECACA)),
       ),
       child: Text(
-        userFacingError(text, fallback: text.length > 120 ? 'Could not complete this step. Try again or contact helpdesk.' : text),
+        userFacingError(
+          text,
+          fallback: text.length > 120
+              ? 'Could not complete this step. Try again or contact helpdesk.'
+              : text,
+        ),
         maxLines: 4,
         overflow: TextOverflow.ellipsis,
         style: GoogleFonts.plusJakartaSans(

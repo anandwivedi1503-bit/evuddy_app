@@ -68,7 +68,9 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Finish your current trip before starting a new booking.'),
+          content: Text(
+            'Finish your current trip before starting a new booking.',
+          ),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -78,7 +80,10 @@ class _HomeScreenState extends State<HomeScreen> {
     if (registrationDraft.phoneVerified && registrationDraft.canBook) {
       if (fare != null) {
         registrationDraft.chosenPlan = fare.plan;
-        registrationDraft.chosenDuration = fare.plan == 'rto' ? 'Rent to Own' : fare.id;
+        registrationDraft.chosenDuration = fare.plan == 'rto'
+            ? 'Rent to Own'
+            : fare.id;
+        registrationDraft.rentalPlanId = fare.rentalPlanId;
         await registrationDraft.persist();
       }
       if (!mounted) return;
@@ -87,7 +92,11 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     if (fare != null) {
       registrationDraft.chosenPlan = fare.plan;
-      registrationDraft.chosenDuration = fare.plan == 'rto' ? 'Rent to Own' : fare.id;
+      registrationDraft.chosenDuration = fare.plan == 'rto'
+          ? 'Rent to Own'
+          : fare.id;
+      registrationDraft.rentalPlanId = fare.rentalPlanId;
+      await registrationDraft.persist();
     }
     if (registrationDraft.isPendingKyc) {
       Navigator.push(context, evuddyRoute(const SubmittedScreen()));
@@ -105,7 +114,9 @@ class _HomeScreenState extends State<HomeScreen> {
         color: Evuddy.green,
         onRefresh: _load,
         child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics(),
+          ),
           slivers: [
             SliverAppBar(
               pinned: true,
@@ -132,11 +143,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     Text(
                       d.canBook
                           ? (d.fullName.isEmpty
-                              ? 'Welcome back'
-                              : 'Hi, ${d.fullName.split(' ').first}')
+                                ? 'Welcome back'
+                                : 'Hi, ${d.fullName.split(' ').first}')
                           : d.isPendingKyc
-                              ? 'KYC with admin'
-                              : 'Ride electric today',
+                          ? 'KYC with admin'
+                          : 'Ride electric today',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 28,
                         height: 1.1,
@@ -150,10 +161,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       d.canBook
                           ? 'Approved rider · same Book EV as evuddy.com'
                           : d.isPendingKyc
-                              ? 'Admin will unlock Normal booking and Rent to Own after Approve.'
-                              : d.phoneVerified
-                                  ? 'Finish KYC, then book like the website.'
-                                  : 'New here? Confirm mobile. Already on evuddy.com? Use that number.',
+                          ? 'Admin will unlock Normal booking and Rent to Own after Approve.'
+                          : d.phoneVerified
+                          ? 'Finish KYC, then book like the website.'
+                          : 'New here? Confirm mobile. Already on evuddy.com? Use that number.',
                       style: GoogleFonts.plusJakartaSans(
                         color: Evuddy.muted,
                         fontWeight: FontWeight.w600,
@@ -165,7 +176,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       _LiveTripBanner(
                         booking: d.activeBooking!,
                         onOpen: () {
-                          Navigator.push(context, evuddyRoute(const RideReadyScreen()));
+                          Navigator.push(
+                            context,
+                            evuddyRoute(const RideReadyScreen()),
+                          );
                         },
                       ),
                     ],
@@ -177,7 +191,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     BookSearchBar(onBook: () => _book()),
                     const SizedBox(height: 22),
                     const SizedBox(height: 22),
-                    Text('RIDE PLANS', style: Theme.of(context).textTheme.labelSmall),
+                    Text(
+                      'RIDE PLANS',
+                      style: Theme.of(context).textTheme.labelSmall,
+                    ),
                     const SizedBox(height: 10),
                     FareGrid(onPick: (fare) => _book(fare: fare)),
                     const SizedBox(height: 18),
@@ -199,8 +216,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       registerLabel: d.canBook
                           ? 'Account'
                           : (d.isPendingKyc
-                              ? 'KYC'
-                              : (d.phoneVerified ? 'Finish KYC' : 'Register')),
+                                ? 'KYC'
+                                : (d.phoneVerified
+                                      ? 'Finish KYC'
+                                      : 'Register')),
                       onAlerts: () {
                         Navigator.push(
                           context,
@@ -213,20 +232,32 @@ class _HomeScreenState extends State<HomeScreen> {
                           return;
                         }
                         if (d.isPendingKyc) {
-                          Navigator.push(context, evuddyRoute(const SubmittedScreen()));
+                          Navigator.push(
+                            context,
+                            evuddyRoute(const SubmittedScreen()),
+                          );
                           return;
                         }
-                        Navigator.push(context, evuddyRoute(const LoginScreen()));
+                        Navigator.push(
+                          context,
+                          evuddyRoute(const LoginScreen()),
+                        );
                       },
                       onInvest: () {
-                        Navigator.push(context, evuddyRoute(const InvestScreen()));
+                        Navigator.push(
+                          context,
+                          evuddyRoute(const InvestScreen()),
+                        );
                       },
                       onHelp: dialHelpdesk,
                     ),
                     const SizedBox(height: 18),
                     const TrustStrip(),
                     const SizedBox(height: 22),
-                    Text('NEARBY HUBS', style: Theme.of(context).textTheme.labelSmall),
+                    Text(
+                      'NEARBY HUBS',
+                      style: Theme.of(context).textTheme.labelSmall,
+                    ),
                     const SizedBox(height: 10),
                     if (hubs.isEmpty)
                       SurfaceCard(
@@ -274,55 +305,70 @@ class _HomeScreenState extends State<HomeScreen> {
                                           ),
                                         ),
                                         Padding(
-                                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                                          padding: const EdgeInsets.fromLTRB(
+                                            16,
+                                            16,
+                                            16,
+                                            16,
+                                          ),
                                           child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
                                             children: [
                                               Container(
-                                                padding: const EdgeInsets.symmetric(
-                                                  horizontal: 10,
-                                                  vertical: 4,
-                                                ),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 4,
+                                                    ),
                                                 decoration: BoxDecoration(
                                                   color: Colors.white,
-                                                  borderRadius: BorderRadius.circular(99),
+                                                  borderRadius:
+                                                      BorderRadius.circular(99),
                                                 ),
                                                 child: Text(
                                                   h.city.toUpperCase(),
-                                                  style: GoogleFonts.plusJakartaSans(
-                                                    fontSize: 10,
-                                                    fontWeight: FontWeight.w800,
-                                                    letterSpacing: 0.8,
-                                                    color: Evuddy.greenDeep,
-                                                  ),
+                                                  style:
+                                                      GoogleFonts.plusJakartaSans(
+                                                        fontSize: 10,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        letterSpacing: 0.8,
+                                                        color: Evuddy.greenDeep,
+                                                      ),
                                                 ),
                                               ),
                                               const Spacer(),
                                               Text(
                                                 h.name,
-                                                style: GoogleFonts.plusJakartaSans(
-                                                  fontWeight: FontWeight.w800,
-                                                  fontSize: 22,
-                                                  color: Colors.white,
-                                                ),
+                                                style:
+                                                    GoogleFonts.plusJakartaSans(
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      fontSize: 22,
+                                                      color: Colors.white,
+                                                    ),
                                               ),
                                               const SizedBox(height: 4),
                                               Text(
                                                 h.location,
                                                 maxLines: 2,
                                                 overflow: TextOverflow.ellipsis,
-                                                style: GoogleFonts.plusJakartaSans(
-                                                  color: Colors.white,
-                                                  fontSize: 13,
-                                                ),
+                                                style:
+                                                    GoogleFonts.plusJakartaSans(
+                                                      color: Colors.white,
+                                                      fontSize: 13,
+                                                    ),
                                               ),
                                               const SizedBox(height: 10),
                                               Text(
                                                 'Book from this hub  →',
-                                                style: GoogleFonts.plusJakartaSans(
-                                                  color: Colors.white,
-                                                  fontWeight: FontWeight.w800,
-                                                ),
+                                                style:
+                                                    GoogleFonts.plusJakartaSans(
+                                                      color: Colors.white,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                    ),
                                               ),
                                             ],
                                           ),
@@ -381,7 +427,10 @@ class BookSearchBar extends StatelessWidget {
                     color: Evuddy.ink,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.electric_moped_rounded, color: Evuddy.rapidoYellow),
+                  child: const Icon(
+                    Icons.electric_moped_rounded,
+                    color: Evuddy.rapidoYellow,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -445,7 +494,9 @@ class _LiveTripBanner extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    booking.rideStatus == 'In Ride' ? 'Ride in progress' : 'Open booking',
+                    booking.rideStatus == 'In Ride'
+                        ? 'Ride in progress'
+                        : 'Open booking',
                     style: GoogleFonts.plusJakartaSans(
                       color: Colors.white,
                       fontWeight: FontWeight.w800,
@@ -455,8 +506,8 @@ class _LiveTripBanner extends StatelessWidget {
                     booking.rideEndOtp.isNotEmpty
                         ? 'Ride-end OTP ${booking.rideEndOtp}'
                         : booking.hasPickupOtp
-                            ? 'Pickup OTP ${booking.pickupOtp}'
-                            : booking.bookingId,
+                        ? 'Pickup OTP ${booking.pickupOtp}'
+                        : booking.bookingId,
                     style: GoogleFonts.plusJakartaSans(
                       color: Colors.white70,
                       fontSize: 13,

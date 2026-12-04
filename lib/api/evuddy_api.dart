@@ -472,7 +472,9 @@ class EvuddyApi {
           .where((v) => v.isBookable)
           .toList(),
       hasMore: pagination is Map && pagination['hasMore'] == true,
-      nextCursor: pagination is Map ? pagination['nextCursor']?.toString() ?? '' : '',
+      nextCursor: pagination is Map
+          ? pagination['nextCursor']?.toString() ?? ''
+          : '',
     );
   }
 
@@ -557,6 +559,8 @@ class EvuddyApi {
     required EvuddyHub hub,
     required String city,
     required String rentalMode,
+    String? rentalPlanId,
+    double? securityDeposit,
     String? duration,
     int rentalUnits = 1,
     String? referenceBy,
@@ -583,6 +587,10 @@ class EvuddyApi {
       'city': city,
       'pickupCity': city,
       'rentalMode': rentalMode,
+      if (rentalPlanId != null && rentalPlanId.isNotEmpty)
+        'rentalPlanId': rentalPlanId,
+      if (securityDeposit != null && securityDeposit > 0)
+        'securityDeposit': securityDeposit,
       if (duration != null && duration.isNotEmpty) 'rentalDuration': duration,
       if (rentalUnits > 1) 'rentalUnits': rentalUnits,
       if (duration == 'Hourly' && rentalUnits > 0) 'rentalHours': rentalUnits,
@@ -769,7 +777,9 @@ class EvuddyApi {
     return ApiListPage<RideHistoryItem>(
       items: data.whereType<Map>().map(RideHistoryItem.fromJson).toList(),
       hasMore: pagination is Map && pagination['hasMore'] == true,
-      nextCursor: pagination is Map ? pagination['nextCursor']?.toString() ?? '' : '',
+      nextCursor: pagination is Map
+          ? pagination['nextCursor']?.toString() ?? ''
+          : '',
     );
   }
 
@@ -800,7 +810,9 @@ class EvuddyApi {
     return ApiListPage<PaymentReceipt>(
       items: data.whereType<Map>().map(PaymentReceipt.fromJson).toList(),
       hasMore: pagination is Map && pagination['hasMore'] == true,
-      nextCursor: pagination is Map ? pagination['nextCursor']?.toString() ?? '' : '',
+      nextCursor: pagination is Map
+          ? pagination['nextCursor']?.toString() ?? ''
+          : '',
     );
   }
 
@@ -1044,7 +1056,9 @@ class EvuddyApi {
         'bookingId': bookingId,
         'latitude': latitude,
         'longitude': longitude,
-        ...?(accuracyMeters == null ? null : {'accuracyMeters': accuracyMeters}),
+        ...?(accuracyMeters == null
+            ? null
+            : {'accuracyMeters': accuracyMeters}),
         'source': 'phone_gps',
         'firebaseIdToken': idToken,
       }),
@@ -1189,8 +1203,41 @@ class EvuddyApi {
   }
 }
 
-/// Rider catalog. GST-in rental prices; RTO is ₹300/day + ₹2,500 hold.
+class RentalTier {
+  const RentalTier({
+    required this.id,
+    required this.name,
+    required this.daily,
+    required this.weekly,
+    required this.monthly,
+    required this.swapLabel,
+    required this.serviceLabel,
+    required this.description,
+    this.includedBatterySwaps = 0,
+    this.unlimitedBatterySwaps = false,
+  });
+
+  final String id;
+  final String name;
+  final int daily;
+  final int weekly;
+  final int monthly;
+  final int includedBatterySwaps;
+  final bool unlimitedBatterySwaps;
+  final String swapLabel;
+  final String serviceLabel;
+  final String description;
+
+  int rateFor(String duration) => switch (duration) {
+    'Weekly' => weekly,
+    'Monthly' => monthly,
+    _ => daily,
+  };
+}
+
+/// Rider catalogue. Tier prices and benefits mirror the booking API.
 class CatalogRates {
+  /// Compatibility rates used only when an older installed app sends no tier ID.
   static const hourly = 60;
   static const daily = 250;
   static const weekly = 1750;
@@ -1205,6 +1252,83 @@ class CatalogRates {
   static const highSpeedPerScooter = 90000;
   static const lowSpeedMonthlyForFive = 15000;
   static const highSpeedMonthlyForFive = 18000;
+
+  static const rentalTiers = <RentalTier>[
+    RentalTier(
+      id: 'lite',
+      name: 'EVUDDY Lite',
+      daily: 199,
+      weekly: 1393,
+      monthly: 5970,
+      includedBatterySwaps: 2,
+      swapLabel: '2 battery swaps included',
+      serviceLabel: 'Basic maintenance support',
+      description: 'An everyday plan with two swaps included.',
+    ),
+    RentalTier(
+      id: 'plus',
+      name: 'EVUDDY Plus',
+      daily: 230,
+      weekly: 1610,
+      monthly: 6900,
+      includedBatterySwaps: 3,
+      swapLabel: '3 battery swaps included',
+      serviceLabel: 'Maintenance support',
+      description: 'Extra swap flexibility for busy weeks.',
+    ),
+    RentalTier(
+      id: 'pro',
+      name: 'EVUDDY Pro',
+      daily: 249,
+      weekly: 1743,
+      monthly: 7470,
+      unlimitedBatterySwaps: true,
+      swapLabel: 'Unlimited battery swaps',
+      serviceLabel: 'Priority service',
+      description: 'Unlimited swaps with priority service.',
+    ),
+    RentalTier(
+      id: 'prime',
+      name: 'EVUDDY Prime',
+      daily: 130,
+      weekly: 910,
+      monthly: 3900,
+      swapLabel: 'Pay for battery swaps as used',
+      serviceLabel: 'Basic maintenance support',
+      description: 'Lower rental price; swaps are billed separately.',
+    ),
+  ];
+
+  static RentalTier? rentalTier(String? id) {
+    for (final tier in rentalTiers) {
+      if (tier.id == id?.trim().toLowerCase()) return tier;
+    }
+    return null;
+  }
+
+  static int rateForDuration(String duration, {String? rentalPlanId}) {
+    if (duration == 'Hourly') return hourly;
+    return rentalTier(rentalPlanId)?.rateFor(duration) ??
+        switch (duration) {
+          'Weekly' => weekly,
+          'Monthly' => monthly,
+          _ => daily,
+        };
+  }
+
+  static int lowestRate(String duration) {
+    if (duration == 'Hourly') return hourly;
+    return rentalTiers
+        .map((tier) => tier.rateFor(duration))
+        .reduce((a, b) => a < b ? a : b);
+  }
+
+  static int highestRate(String duration) {
+    if (duration == 'Hourly') return hourly;
+    return rentalTiers
+        .map((tier) => tier.rateFor(duration))
+        .reduce((a, b) => a > b ? a : b);
+  }
 
   static String inr(num n) {
     final s = n.round().abs().toString();
@@ -1238,32 +1362,56 @@ class CatalogRates {
     'rtoDaily': rtoDaily,
     'rtoMonths': rtoMonths,
     'securityDeposit': securityDeposit,
+    'rentalPlans': rentalTiers
+        .map(
+          (tier) => {
+            'id': tier.id,
+            'name': tier.name,
+            'daily': tier.daily,
+            'weekly': tier.weekly,
+            'monthly': tier.monthly,
+            'includedBatterySwaps': tier.includedBatterySwaps,
+            'unlimitedBatterySwaps': tier.unlimitedBatterySwaps,
+            'batterySwapLabel': tier.swapLabel,
+            'serviceLabel': tier.serviceLabel,
+          },
+        )
+        .toList(),
     'gstInclusiveRental': true,
     'currency': 'INR',
   };
 
-  static int amountForDuration(String duration, {int units = 1}) {
+  static int amountForDuration(
+    String duration, {
+    int units = 1,
+    String? rentalPlanId,
+  }) {
     final u = units < 1 ? 1 : units;
     switch (duration) {
       case 'Hourly':
         return hourly * u;
       case 'Weekly':
-        return weekly * u;
+        return rateForDuration(duration, rentalPlanId: rentalPlanId) * u;
       case 'Monthly':
-        return monthly * u;
+        return rateForDuration(duration, rentalPlanId: rentalPlanId) * u;
       case 'Rent to Own':
       case 'Rent To Own':
         return rtoDaily;
       case 'Daily':
-        return daily * u;
+        return rateForDuration(duration, rentalPlanId: rentalPlanId) * u;
       default:
         return daily;
     }
   }
 
-  /// Website Book EV: GST-included fare + refundable ₹2,500 deposit.
-  static int payableForDuration(String duration, {int units = 1}) =>
-      amountForDuration(duration, units: units) + securityDeposit;
+  /// Legacy default deposit. Riders can choose an approved amount at checkout.
+  static int payableForDuration(
+    String duration, {
+    int units = 1,
+    String? rentalPlanId,
+  }) =>
+      amountForDuration(duration, units: units, rentalPlanId: rentalPlanId) +
+      securityDeposit;
 
   static GstSplit gstInclusive(num inclusive) {
     final total = _money(inclusive);
@@ -1727,6 +1875,8 @@ class RiderBooking {
     this.mongoId = '',
     this.bookingId = '',
     this.rentalMode = '',
+    this.rentalPlanId = '',
+    this.rentalPlanName = '',
     this.paymentStatus = '',
     this.paymentMode = '',
     this.rideStatus = '',
@@ -1805,6 +1955,8 @@ class RiderBooking {
           '',
       bookingId: m['bookingId']?.toString() ?? e['bookingId']?.toString() ?? '',
       rentalMode: m['rentalMode']?.toString() ?? '',
+      rentalPlanId: m['rentalPlanId']?.toString() ?? '',
+      rentalPlanName: m['rentalPlanName']?.toString() ?? '',
       paymentStatus:
           (m['paymentStatus'] ?? e['paymentStatus'])?.toString() ?? '',
       paymentMode:
@@ -1861,8 +2013,7 @@ class RiderBooking {
           .round()
           .clamp(1, 72)
           .toInt(),
-      firstRideFree:
-          m['firstRideFree'] == true || e['firstRideFree'] == true,
+      firstRideFree: m['firstRideFree'] == true || e['firstRideFree'] == true,
     );
   }
 
@@ -1886,6 +2037,8 @@ class RiderBooking {
   final String mongoId;
   final String bookingId;
   final String rentalMode;
+  final String rentalPlanId;
+  final String rentalPlanName;
   final String paymentStatus;
   final String paymentMode;
   final String rideStatus;
@@ -2068,6 +2221,8 @@ class RiderBooking {
       mongoId: mongoId,
       bookingId: bookingId,
       rentalMode: rentalMode,
+      rentalPlanId: rentalPlanId,
+      rentalPlanName: rentalPlanName,
       paymentStatus: paymentStatus,
       paymentMode: paymentMode,
       rideStatus: rideStatus ?? this.rideStatus,
@@ -2100,6 +2255,8 @@ class RiderBooking {
     '_id': mongoId,
     'bookingId': bookingId,
     'rentalMode': rentalMode,
+    'rentalPlanId': rentalPlanId,
+    'rentalPlanName': rentalPlanName,
     'paymentStatus': paymentStatus,
     'paymentMode': paymentMode,
     'rideStatus': rideStatus,
@@ -2131,6 +2288,12 @@ class RiderBooking {
       mongoId: live.mongoId.isNotEmpty ? live.mongoId : mongoId,
       bookingId: live.bookingId.isNotEmpty ? live.bookingId : bookingId,
       rentalMode: live.rentalMode.isNotEmpty ? live.rentalMode : rentalMode,
+      rentalPlanId: live.rentalPlanId.isNotEmpty
+          ? live.rentalPlanId
+          : rentalPlanId,
+      rentalPlanName: live.rentalPlanName.isNotEmpty
+          ? live.rentalPlanName
+          : rentalPlanName,
       paymentStatus: live.paymentStatus.isNotEmpty
           ? live.paymentStatus
           : paymentStatus,

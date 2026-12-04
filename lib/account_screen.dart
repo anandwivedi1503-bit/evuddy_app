@@ -350,11 +350,11 @@ class _AccountScreenState extends State<AccountScreen> {
                       Text('SECURITY DEPOSIT', style: Theme.of(context).textTheme.labelSmall),
                       const SizedBox(height: 4),
                       Text(
-                        '${CatalogRates.inr(d.depositHeld)} · ${d.depositLabel}',
+                        '${CatalogRates.inr(d.currentDepositAmount)} · ${d.depositLabel}',
                         style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800),
                       ),
                       Text(
-                        'Wallet ${CatalogRates.inr(d.walletAvailable)} · deposit hold ${CatalogRates.inr(d.depositHeld)}',
+                        'Wallet ${CatalogRates.inr(d.walletAvailable)} · deposit hold ${CatalogRates.inr(d.currentDepositAmount)}',
                         style: GoogleFonts.plusJakartaSans(color: Evuddy.muted, fontSize: 12),
                       ),
                     ],

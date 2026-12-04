@@ -41,7 +41,7 @@ class _DepositWalletScreenState extends State<DepositWalletScreen> {
         return;
       }
       final desc =
-          'Rider app: request security deposit release/refund. Held ${CatalogRates.inr(d.depositHeld)} · ${d.depositLabel}'
+          'Rider app: request security deposit release/refund. Held ${CatalogRates.inr(d.currentDepositAmount)} · ${d.depositLabel}'
           '${bookingId.isNotEmpty ? ' · booking $bookingId' : ''}.';
       await EvuddyApi.createTicket(
         idToken: token,
@@ -68,6 +68,7 @@ class _DepositWalletScreenState extends State<DepositWalletScreen> {
   @override
   Widget build(BuildContext context) {
     final d = registrationDraft;
+    final depositAmount = d.currentDepositAmount;
     return AuthScreen(
       kicker: 'Hold only',
       title: 'Security deposit',
@@ -103,7 +104,7 @@ class _DepositWalletScreenState extends State<DepositWalletScreen> {
               Text('HELD AT YARD', style: Theme.of(context).textTheme.labelSmall),
               const SizedBox(height: 8),
               Text(
-                CatalogRates.inr(d.depositHeld),
+                CatalogRates.inr(depositAmount),
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 36,
                   fontWeight: FontWeight.w800,
@@ -128,10 +129,10 @@ class _DepositWalletScreenState extends State<DepositWalletScreen> {
         const SizedBox(height: 14),
         const InfoNote(
           text:
-              'GST-included fare plus ₹2,500 deposit on every Book EV, matching the website. Deposit is refunded after return. Evuddy wallet is credit from refunds/admin — not PhonePe.',
+              'The selected refundable security deposit is held separately from GST-included rent. Its recorded amount is returned after scooter return and clearance. Evuddy wallet is credit from refunds/admin — not PhonePe.',
         ),
         const SizedBox(height: 14),
-        _Step(n: '1', t: 'Pay hold', d: 'Razorpay ${CatalogRates.inr(CatalogRates.securityDeposit)} deposit with the fare.'),
+        _Step(n: '1', t: 'Pay hold', d: 'Razorpay ${CatalogRates.inr(depositAmount)} deposit with the fare.'),
         _Step(n: '2', t: 'Ride', d: 'Yard keeps the hold while the scooter is with you.'),
         _Step(n: '3', t: 'Return', d: 'Ride-end OTP at the hub starts the refund.'),
       ],

@@ -33,7 +33,7 @@ class _RiderRefundScreenState extends State<RiderRefundScreen> {
     try {
       final token = await d.freshToken(force: true);
       if (token == null) throw ApiException('Confirm mobile with OTP first.');
-      final amount = d.depositHeld > 0 ? d.depositHeld : CatalogRates.securityDeposit.toDouble();
+      final amount = d.currentDepositAmount;
       final result = await EvuddyApi.requestDepositRefund(
         idToken: token,
         bookingId: bookingId,
@@ -57,11 +57,12 @@ class _RiderRefundScreenState extends State<RiderRefundScreen> {
   @override
   Widget build(BuildContext context) {
     final d = registrationDraft;
+    final depositAmount = d.currentDepositAmount;
     return AuthScreen(
       kicker: 'Rider',
       title: 'Deposit refund',
       subtitle:
-          'After the yard takes the scooter back, your ₹2,500 hold returns on the same Razorpay payment. Finance confirms on evuddy.com admin — not in this rider app.',
+          'After the yard takes the scooter back, the recorded refundable deposit of ${CatalogRates.inr(depositAmount)} is returned through the booking refund process. Finance confirms on evuddy.com admin — not in this rider app.',
       error: error,
       footer: EvuddyButton(
         sun: true,
@@ -81,7 +82,7 @@ class _RiderRefundScreenState extends State<RiderRefundScreen> {
               Text('Hold status', style: Theme.of(context).textTheme.labelSmall),
               const SizedBox(height: 8),
               Text(
-                CatalogRates.inr(d.depositHeld),
+                CatalogRates.inr(depositAmount),
                 style: GoogleFonts.plusJakartaSans(fontSize: 32, fontWeight: FontWeight.w800),
               ),
               Text(d.depositLabel, style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700)),
