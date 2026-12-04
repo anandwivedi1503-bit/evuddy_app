@@ -136,11 +136,11 @@ class FareCard extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: onPick == null
+        onTap: onTap == null
             ? null
             : () {
                 HapticFeedback.selectionClick();
-                onPick!(offer);
+                onTap!(offer);
               },
         borderRadius: BorderRadius.circular(20),
         child: Ink(
