@@ -1245,6 +1245,26 @@ class CatalogRates {
   static const rtoDaily = 300;
   static const rtoMonths = 20;
   static const securityDeposit = 2500;
+  static const minimumSecurityDeposit = 1500;
+  static const standardSecurityDeposits = <double>[1500, 2000, 2500];
+
+  static double configuredSecurityDeposit(num? value) {
+    if (value == null || !value.isFinite || value < minimumSecurityDeposit) {
+      return securityDeposit.toDouble();
+    }
+    return double.parse(value.toDouble().toStringAsFixed(2));
+  }
+
+  static List<double> securityDepositChoices(num? configured) {
+    final values = <double>{...standardSecurityDeposits};
+    if (configured != null &&
+        configured.isFinite &&
+        configured >= minimumSecurityDeposit) {
+      values.add(double.parse(configured.toDouble().toStringAsFixed(2)));
+    }
+    return values.toList()..sort();
+  }
+
   static const gstNote = 'GST included on rental';
   static const partnerMonths = 48;
   static const partnerMinFleet = 5;

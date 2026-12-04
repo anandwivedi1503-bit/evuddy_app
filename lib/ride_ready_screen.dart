@@ -122,15 +122,7 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
   }
 
   List<double> get depositChoices {
-    final configured = selected?.securityDeposit;
-    final values = <double>{
-      1500,
-      2000,
-      CatalogRates.securityDeposit.toDouble(),
-    };
-    if (configured != null && configured > 0.009) values.add(configured);
-    final sorted = values.toList()..sort();
-    return sorted;
+    return CatalogRates.securityDepositChoices(selected?.securityDeposit);
   }
 
   double get catalogPayable => catalogFare + catalogSecurityDeposit;
@@ -1515,9 +1507,8 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
                   onTap: () => setState(() {
                     selected = v;
                     final configured = v.securityDeposit;
-                    depositChoice = configured != null && configured > 0.009
-                        ? configured
-                        : CatalogRates.securityDeposit.toDouble();
+                    depositChoice =
+                        CatalogRates.configuredSecurityDeposit(configured);
                     for (final x in listedHubs) {
                       if (hubMatches(v.currentHub, x)) {
                         hub = x;
@@ -1628,7 +1619,8 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
                   value: catalogSecurityDeposit,
                   decoration: InputDecoration(
                     labelText: 'Refundable security deposit',
-                    helperText: 'Choose a listed amount. Refunded after scooter return and clearance.',
+                    helperText:
+                        'Choose at least ₹1,500. The exact amount shown is recorded as your refundable deposit and included in the total before payment.',
                     filled: true,
                     fillColor: const Color(0xFFF7FAF7),
                     border: OutlineInputBorder(
