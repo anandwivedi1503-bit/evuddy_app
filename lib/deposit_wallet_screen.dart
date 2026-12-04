@@ -73,7 +73,7 @@ class _DepositWalletScreenState extends State<DepositWalletScreen> {
       kicker: 'Hold only',
       title: 'Security deposit',
       subtitle:
-          'Same as evuddy.com: bookings hold ${CatalogRates.inr(CatalogRates.securityDeposit)} refundable deposit. This is not UPI. Evuddy wallet credit is separate and can pay Book EV when the balance covers the amount.',
+          'The company default is ${CatalogRates.inr(CatalogRates.securityDeposit)}. At booking, choose an approved deposit of at least ${CatalogRates.inr(CatalogRates.minimumSecurityDeposit)}; the exact amount shown is recorded and refundable. This is not UPI. Evuddy wallet credit is separate and can pay Book EV when the balance covers the amount.',
       footer: Column(
         children: [
           EvuddyButton(
