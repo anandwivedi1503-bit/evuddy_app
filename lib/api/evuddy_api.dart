@@ -1246,23 +1246,14 @@ class CatalogRates {
   static const rtoMonths = 20;
   static const securityDeposit = 2500;
   static const minimumSecurityDeposit = 1500;
-  static const standardSecurityDeposits = <double>[1500, 2000, 2500];
+  static const standardSecurityDeposits = <double>[2500];
 
   static double configuredSecurityDeposit(num? value) {
-    if (value == null || !value.isFinite || value < minimumSecurityDeposit) {
-      return securityDeposit.toDouble();
-    }
-    return double.parse(value.toDouble().toStringAsFixed(2));
+    return securityDeposit.toDouble();
   }
 
   static List<double> securityDepositChoices(num? configured) {
-    final values = <double>{...standardSecurityDeposits};
-    if (configured != null &&
-        configured.isFinite &&
-        configured >= minimumSecurityDeposit) {
-      values.add(double.parse(configured.toDouble().toStringAsFixed(2)));
-    }
-    return values.toList()..sort();
+    return <double>[securityDeposit.toDouble()];
   }
 
   static const gstNote = 'GST included on rental';
@@ -1424,7 +1415,7 @@ class CatalogRates {
     }
   }
 
-  /// Legacy default deposit. Riders can choose an approved amount at checkout.
+  /// Fixed rider-visible refundable deposit.
   static int payableForDuration(
     String duration, {
     int units = 1,
@@ -1913,6 +1904,11 @@ class RiderBooking {
     this.pickupHubName = '',
     this.city = '',
     this.securityDeposit = 0,
+    this.securityDepositRequired = 2500.0,
+    this.securityDepositHeld = 0,
+    this.securityDepositCollected = 0,
+    this.securityDepositPending = 0,
+    this.securityDepositRefunded = false,
     this.latitude,
     this.longitude,
     this.razorpayPaymentId = '',
@@ -1947,6 +1943,23 @@ class RiderBooking {
         ) ??
         0;
     final billed = _asDouble(m['paymentDue'] ?? e['paymentDue']) ?? 0;
+    final depositRequired =
+        _asDouble(
+          m['securityDepositRequired'] ??
+              m['securityDeposit'] ??
+              e['securityDeposit'],
+        ) ??
+        CatalogRates.securityDeposit.toDouble();
+    final depositHeld =
+        _asDouble(m['securityDepositHeld'] ?? e['securityDepositHeld']) ?? 0;
+    final depositCollected =
+        _asDouble(
+          m['securityDepositCollected'] ?? e['securityDepositCollected'],
+        ) ??
+        depositHeld;
+    final depositPending =
+        _asDouble(m['securityDepositPending'] ?? e['securityDepositPending']) ??
+        (depositRequired - depositCollected).clamp(0, 1e12).toDouble();
     final lat = _asDouble(
       m['latitude'] ?? m['gpsLat'] ?? m['lat'] ?? e['latitude'] ?? e['gpsLat'],
     );
@@ -2010,9 +2023,14 @@ class RiderBooking {
       startHub: m['startHub']?.toString() ?? '',
       pickupHubName: m['pickupHubName']?.toString() ?? '',
       city: (m['pickupCity'] ?? m['city'])?.toString() ?? '',
-      securityDeposit:
-          _asDouble(m['securityDeposit'] ?? e['securityDeposit']) ??
-          CatalogRates.securityDeposit.toDouble(),
+      securityDeposit: depositRequired,
+      securityDepositRequired: depositRequired,
+      securityDepositHeld: depositHeld,
+      securityDepositCollected: depositCollected,
+      securityDepositPending: depositPending,
+      securityDepositRefunded:
+          m['securityDepositRefunded'] == true ||
+          e['securityDepositRefunded'] == true,
       latitude: lat,
       longitude: lng,
       razorpayPaymentId:
@@ -2075,6 +2093,11 @@ class RiderBooking {
   final String pickupHubName;
   final String city;
   final double securityDeposit;
+  final double securityDepositRequired;
+  final double securityDepositHeld;
+  final double securityDepositCollected;
+  final double securityDepositPending;
+  final bool securityDepositRefunded;
   final double? latitude;
   final double? longitude;
   final String razorpayPaymentId;
@@ -2166,12 +2189,14 @@ class RiderBooking {
     if (total <= 0.009) return 0;
     if (isRentToOwn) return total;
     if (firstRideFree) {
-      return securityDeposit > 0.009
-          ? (securityDeposit < total ? securityDeposit : total)
+      final acceptedDeposit = securityDepositHeld > 0.009
+          ? securityDepositHeld
+          : securityDepositRequired;
+      return acceptedDeposit > 0.009
+          ? (acceptedDeposit < total ? acceptedDeposit : total)
           : total;
     }
-    final half = double.parse((total * 0.5).toStringAsFixed(2));
-    return half < 1 ? 1 : (half > total ? total : half);
+    return total;
   }
 
   double get pickupPaymentTopUp =>
@@ -2186,7 +2211,7 @@ class RiderBooking {
   /// Lock the final balance after the pickup payment threshold is met.
   bool get remainingPayLocked => isRentToOwn || isRemainingPayment;
 
-  /// First payment, or a top-up on an older partial booking, reaches 50% of total.
+  /// A regular ride must be paid in full before pickup; first-ride-free needs its deposit.
   double get suggestedPayRupees {
     if (remainingPayLocked) return due > 0.009 ? due : 0;
     if (due <= 0.009) return 0;
@@ -2259,6 +2284,11 @@ class RiderBooking {
       pickupHubName: pickupHubName,
       city: city,
       securityDeposit: securityDeposit,
+      securityDepositRequired: securityDepositRequired,
+      securityDepositHeld: securityDepositHeld,
+      securityDepositCollected: securityDepositCollected,
+      securityDepositPending: securityDepositPending,
+      securityDepositRefunded: securityDepositRefunded,
       latitude: latitude,
       longitude: longitude,
       razorpayPaymentId: razorpayPaymentId,
@@ -2293,6 +2323,11 @@ class RiderBooking {
     'pickupHubName': pickupHubName,
     'city': city,
     'securityDeposit': securityDeposit,
+    'securityDepositRequired': securityDepositRequired,
+    'securityDepositHeld': securityDepositHeld,
+    'securityDepositCollected': securityDepositCollected,
+    'securityDepositPending': securityDepositPending,
+    'securityDepositRefunded': securityDepositRefunded,
     'latitude': latitude,
     'longitude': longitude,
     'razorpayPaymentId': razorpayPaymentId,
@@ -2340,6 +2375,23 @@ class RiderBooking {
       securityDeposit: live.securityDeposit > 0.009
           ? live.securityDeposit
           : securityDeposit,
+      securityDepositRequired: live.securityDepositRequired > 0.009
+          ? live.securityDepositRequired
+          : securityDepositRequired,
+      securityDepositHeld: live.securityDepositRefunded
+          ? 0
+          : (live.securityDepositHeld > 0.009 || preferLive
+                ? live.securityDepositHeld
+                : securityDepositHeld),
+      securityDepositCollected:
+          live.securityDepositCollected > 0.009 || preferLive
+          ? live.securityDepositCollected
+          : securityDepositCollected,
+      securityDepositPending: live.securityDepositRefunded || preferLive
+          ? live.securityDepositPending
+          : securityDepositPending,
+      securityDepositRefunded:
+          live.securityDepositRefunded || securityDepositRefunded,
       latitude: live.latitude ?? latitude,
       longitude: live.longitude ?? longitude,
       razorpayPaymentId: live.razorpayPaymentId.isNotEmpty

@@ -362,7 +362,7 @@ class _BookEvScreenState extends State<BookEvScreen>
             title: 'Rent to Own',
             price: CatalogRates.inr(CatalogRates.rtoDaily),
             unit: '/ day',
-            body: 'Choose a refundable deposit at review. Full fare in one Razorpay payment. Hub OTP pickup.',
+            body: 'Review the fixed refundable ₹2,500 deposit at checkout. Hub OTP pickup.',
             points: const [
               'Deposit choice at review',
               'One Razorpay pay',
