@@ -24,7 +24,10 @@ class _DepositWalletScreenState extends State<DepositWalletScreen> {
     final riderId = d.riderId;
     final bookingId = d.depositBookingId ?? d.activeBooking?.bookingId ?? '';
     if (riderId == null || riderId.isEmpty) {
-      setState(() => status = 'Complete registration before requesting deposit release.');
+      setState(
+        () =>
+            status = 'Complete registration before requesting deposit release.',
+      );
       return;
     }
     setState(() {
@@ -53,14 +56,16 @@ class _DepositWalletScreenState extends State<DepositWalletScreen> {
       if (!mounted) return;
       setState(() {
         sending = false;
-        status =
-            'Request sent to evuddy.com Support CRM. Ops will review on the dashboard and process refund on Razorpay when due.';
+        status = 'Request sent to evuddy.com Support CRM. Ops will review on the dashboard and process refund on Razorpay when due.';
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         sending = false;
-        status = userFacingError(e, fallback: 'Could not send request. Try again or call helpdesk.');
+        status = userFacingError(
+          e,
+          fallback: 'Could not send request. Try again or call helpdesk.',
+        );
       });
     }
   }
@@ -73,7 +78,7 @@ class _DepositWalletScreenState extends State<DepositWalletScreen> {
       kicker: 'Hold only',
       title: 'Security deposit',
       subtitle:
-          'The company default is ${CatalogRates.inr(CatalogRates.securityDeposit)}. At booking, choose an approved deposit of at least ${CatalogRates.inr(CatalogRates.minimumSecurityDeposit)}; the exact amount shown is recorded and refundable. This is not UPI. Evuddy wallet credit is separate and can pay Book EV when the balance covers the amount.',
+          'The standard refundable deposit is ${CatalogRates.inr(CatalogRates.securityDeposit)}. Your booking receipt shows the amount collected and it is reconciled after scooter return. This is not UPI. Evuddy wallet credit is separate and can pay Book EV when the balance covers the amount.',
       footer: Column(
         children: [
           EvuddyButton(
@@ -85,10 +90,8 @@ class _DepositWalletScreenState extends State<DepositWalletScreen> {
           const SizedBox(height: 10),
           EvuddyGhostButton(
             label: 'Refund form (full details)',
-            onPressed: () => Navigator.push(
-              context,
-              evuddyRoute(const RiderRefundScreen()),
-            ),
+            onPressed: () =>
+                Navigator.push(context, evuddyRoute(const RiderRefundScreen())),
           ),
         ],
       ),
@@ -101,7 +104,10 @@ class _DepositWalletScreenState extends State<DepositWalletScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('HELD AT YARD', style: Theme.of(context).textTheme.labelSmall),
+              Text(
+                'HELD AT YARD',
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
               const SizedBox(height: 8),
               Text(
                 CatalogRates.inr(depositAmount),
@@ -120,7 +126,10 @@ class _DepositWalletScreenState extends State<DepositWalletScreen> {
                 const SizedBox(height: 6),
                 Text(
                   'Booking ${d.depositBookingId}',
-                  style: GoogleFonts.plusJakartaSans(color: Evuddy.muted, fontSize: 13),
+                  style: GoogleFonts.plusJakartaSans(
+                    color: Evuddy.muted,
+                    fontSize: 13,
+                  ),
                 ),
               ],
             ],
@@ -128,13 +137,24 @@ class _DepositWalletScreenState extends State<DepositWalletScreen> {
         ),
         const SizedBox(height: 14),
         const InfoNote(
-          text:
-              'The selected refundable security deposit is held separately from GST-included rent. Its recorded amount is returned after scooter return and clearance. Evuddy wallet is credit from refunds/admin — not PhonePe.',
+          text: 'The selected refundable security deposit is held separately from GST-included rent. Its recorded amount is returned after scooter return and clearance. Evuddy wallet is credit from refunds/admin — not PhonePe.',
         ),
         const SizedBox(height: 14),
-        _Step(n: '1', t: 'Pay hold', d: 'Razorpay ${CatalogRates.inr(depositAmount)} deposit with the fare.'),
-        _Step(n: '2', t: 'Ride', d: 'Yard keeps the hold while the scooter is with you.'),
-        _Step(n: '3', t: 'Return', d: 'Ride-end OTP at the hub starts the refund.'),
+        _Step(
+          n: '1',
+          t: 'Pay hold',
+          d: 'Razorpay ${CatalogRates.inr(depositAmount)} deposit with the fare.',
+        ),
+        _Step(
+          n: '2',
+          t: 'Ride',
+          d: 'Yard keeps the hold while the scooter is with you.',
+        ),
+        _Step(
+          n: '3',
+          t: 'Return',
+          d: 'Ride-end OTP at the hub starts the refund.',
+        ),
       ],
     );
   }
@@ -165,15 +185,32 @@ class _Step extends StatelessWidget {
             CircleAvatar(
               radius: 16,
               backgroundColor: Evuddy.greenSoft,
-              child: Text(n, style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800, color: Evuddy.greenDeep)),
+              child: Text(
+                n,
+                style: GoogleFonts.plusJakartaSans(
+                  fontWeight: FontWeight.w800,
+                  color: Evuddy.greenDeep,
+                ),
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(t, style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800)),
-                  Text(d, style: GoogleFonts.plusJakartaSans(color: Evuddy.muted, fontSize: 13)),
+                  Text(
+                    t,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    d,
+                    style: GoogleFonts.plusJakartaSans(
+                      color: Evuddy.muted,
+                      fontSize: 13,
+                    ),
+                  ),
                 ],
               ),
             ),

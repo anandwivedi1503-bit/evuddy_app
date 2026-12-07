@@ -63,10 +63,8 @@ void main() {
     expect(booking.due, 241.5);
     expect(booking.message, contains('Payment successful'));
     expect(
-      RiderBooking.fromJson({
-        'pickupOTP': '1111',
-        'rideEndOTP': '2222',
-      }).rideEndOtp,
+      RiderBooking.fromJson({'pickupOTP': '1111', 'rideEndOTP': '2222'})
+          .rideEndOtp,
       '2222',
     );
     expect(
@@ -95,10 +93,8 @@ void main() {
       249,
     );
     expect(
-      RiderBooking.fromJson({
-        'receivedAmount': 1,
-        'pendingAmount': 249,
-      }).isRemainingPayment,
+      RiderBooking.fromJson({'receivedAmount': 1, 'pendingAmount': 249})
+          .isRemainingPayment,
       isFalse,
     );
     final verified = RiderBooking.fromJson({
@@ -138,12 +134,7 @@ void main() {
       }).isRentToOwn,
       isTrue,
     );
-    expect(
-      RiderBooking.fromJson({
-        'rideStatus': 'In Ride',
-      }).inRide,
-      isTrue,
-    );
+    expect(RiderBooking.fromJson({'rideStatus': 'In Ride'}).inRide, isTrue);
     expect(
       RiderBooking.fromJson({
         'rentalMode': 'Rent To Own',
@@ -166,8 +157,25 @@ void main() {
         'receivedAmount': 0,
         'pendingAmount': 2750,
       }).suggestedPayRupees,
-      1375,
+      2750,
     );
+    final partialFirstFreeDeposit = RiderBooking.fromJson({
+      'rentalMode': 'Daily',
+      'firstRideFree': true,
+      'paymentDue': 1500,
+      'receivedAmount': 1500,
+      'pendingAmount': 0,
+      'securityDeposit': 2500,
+      'securityDepositRequired': 2500,
+      'securityDepositHeld': 1500,
+      'securityDepositCollected': 1500,
+      'securityDepositPending': 1000,
+    });
+    expect(partialFirstFreeDeposit.securityDepositRequired, 2500);
+    expect(partialFirstFreeDeposit.securityDepositHeld, 1500);
+    expect(partialFirstFreeDeposit.securityDepositPending, 1000);
+    expect(partialFirstFreeDeposit.pickupPaymentThreshold, 1500);
+    expect(partialFirstFreeDeposit.pickupPaymentMet, isTrue);
     expect(
       RiderBooking.fromJson({
         'rentalMode': 'Daily',
@@ -175,15 +183,16 @@ void main() {
         'pendingAmount': 2749,
         'pickupOTP': '1234',
       }).suggestedPayRupees,
-      1374,
+      2749,
     );
   });
 
   test('rider lookup tries 10-digit and +91 forms', () {
-    expect(
-      EvuddyApi.riderPhoneKeys('9876543210'),
-      ['9876543210', '+919876543210', '919876543210'],
-    );
+    expect(EvuddyApi.riderPhoneKeys('9876543210'), [
+      '9876543210',
+      '+919876543210',
+      '919876543210',
+    ]);
     expect(EvuddyApi.riderPhoneKeys('+91 98765 43210').first, '9876543210');
   });
 
@@ -219,14 +228,29 @@ void main() {
   });
 
   test('sniffs jpeg/png/webp and rejects mismatch names', () {
-    expect(sniffImageBytes([0xFF, 0xD8, 0xFF, ...List.filled(12, 0)]).extension, 'jpg');
     expect(
-      sniffImageBytes([0x89, 0x50, 0x4E, 0x47, ...List.filled(12, 0)]).extension,
+      sniffImageBytes([0xFF, 0xD8, 0xFF, ...List.filled(12, 0)]).extension,
+      'jpg',
+    );
+    expect(
+      sniffImageBytes([0x89, 0x50, 0x4E, 0x47, ...List.filled(12, 0)])
+          .extension,
       'png',
     );
     expect(
       sniffImageBytes([
-        0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50,
+        0x52,
+        0x49,
+        0x46,
+        0x46,
+        0,
+        0,
+        0,
+        0,
+        0x57,
+        0x45,
+        0x42,
+        0x50,
       ]).extension,
       'webp',
     );
@@ -260,24 +284,33 @@ void main() {
     expect(CatalogRates.gstInclusive(250).total, 250);
     expect(CatalogRates.payload()['hourly'], 60);
     expect(CatalogRates.payload()['daily'], 250);
-    expect(RazorpayOrder.fromJson({
-      'keyId': 'rzp',
-      'orderId': 'order_1',
-      'amount': 250000,
-      'currency': 'INR',
-    }).amountPaise(2500), 250000);
-    expect(RazorpayOrder.fromJson({
-      'keyId': 'rzp',
-      'orderId': 'order_1',
-      'amount': 2500,
-      'currency': 'INR',
-    }).amountPaise(2500), 250000);
-    expect(RazorpayOrder.fromJson({
-      'keyId': 'rzp',
-      'orderId': 'order_1',
-      'amount': 137500,
-      'currency': 'INR',
-    }).amountPaise(1), 100);
+    expect(
+      RazorpayOrder.fromJson({
+        'keyId': 'rzp',
+        'orderId': 'order_1',
+        'amount': 250000,
+        'currency': 'INR',
+      }).amountPaise(2500),
+      250000,
+    );
+    expect(
+      RazorpayOrder.fromJson({
+        'keyId': 'rzp',
+        'orderId': 'order_1',
+        'amount': 2500,
+        'currency': 'INR',
+      }).amountPaise(2500),
+      250000,
+    );
+    expect(
+      RazorpayOrder.fromJson({
+        'keyId': 'rzp',
+        'orderId': 'order_1',
+        'amount': 137500,
+        'currency': 'INR',
+      }).amountPaise(1),
+      100,
+    );
   });
 
   test('parses Razorpay create-order response', () {
@@ -342,7 +375,10 @@ void main() {
       ),
       isTrue,
     );
-    expect(registrationDraft.isAuthError(ApiException('Booking not found.')), isFalse);
+    expect(
+      registrationDraft.isAuthError(ApiException('Booking not found.')),
+      isFalse,
+    );
   });
 
   test('cash or Paid with no leftover pending is treated as ₹0 due', () {
@@ -382,7 +418,8 @@ void main() {
 
   test('completed and cancelled bookings are not live', () {
     expect(
-      RiderBooking.fromJson({'bookingId': 'BK-1', 'rideStatus': 'Completed'}).completed,
+      RiderBooking.fromJson({'bookingId': 'BK-1', 'rideStatus': 'Completed'})
+          .completed,
       isTrue,
     );
     expect(
@@ -452,7 +489,8 @@ void main() {
       'success': true,
       'rideEndOTP': '654321',
       'rideStatus': 'In Ride',
-      'message': 'Ride end OTP is ready. Tell this to the yard to return the scooter.',
+      'message':
+          'Ride end OTP is ready. Tell this to the yard to return the scooter.',
       'data': {
         'bookingId': 'BK-000001',
         'rideStatus': 'In Ride',
@@ -464,66 +502,66 @@ void main() {
     expect(fromSwipe.bookingId, 'BK-000001');
   });
 
-  test('remaining create-order opens Standard Checkout with a new order id', () {
-    final remaining = EvuddyApi.parseCreateOrder({
-      'success': true,
-      'keyId': 'rzp_live_x',
-      'orderId': 'order_remaining',
-      'amount': 274900,
-      'currency': 'INR',
-      'name': 'Evuddy',
-      'remainingAmount': 2749,
-      'receivedAmount': 1,
-    }, amountRupees: 2749);
-    expect(remaining.needsCheckout, isTrue);
-    expect(remaining.shouldOpenCheckoutSheet, isTrue);
-    expect(remaining.order!.orderId, 'order_remaining');
-    expect(remaining.order!.amountPaise(2749), 274900);
-    final captured = EvuddyApi.parseCreateOrder({
-      'success': true,
-      'alreadyCaptured': true,
-      'remainingAmount': 0,
-      'receivedAmount': 2750,
-      'pickupOTP': '4321',
-      'data': {
-        'bookingId': 'BK-000001',
-        'pendingAmount': 0,
+  test(
+    'remaining create-order opens Standard Checkout with a new order id',
+    () {
+      final remaining = EvuddyApi.parseCreateOrder({
+        'success': true,
+        'keyId': 'rzp_live_x',
+        'orderId': 'order_remaining',
+        'amount': 274900,
+        'currency': 'INR',
+        'name': 'Evuddy',
+        'remainingAmount': 2749,
+        'receivedAmount': 1,
+      }, amountRupees: 2749);
+      expect(remaining.needsCheckout, isTrue);
+      expect(remaining.shouldOpenCheckoutSheet, isTrue);
+      expect(remaining.order!.orderId, 'order_remaining');
+      expect(remaining.order!.amountPaise(2749), 274900);
+      final captured = EvuddyApi.parseCreateOrder({
+        'success': true,
+        'alreadyCaptured': true,
+        'remainingAmount': 0,
         'receivedAmount': 2750,
         'pickupOTP': '4321',
-      },
-    });
-    expect(captured.needsCheckout, isFalse);
-    expect(captured.booking!.hasPickupOtp, isTrue);
-    expect(captured.booking!.due, 0);
-    final firstRupeeAttached = EvuddyApi.parseCreateOrder({
-      'success': true,
-      'alreadyCaptured': true,
-      'remainingAmount': 2749,
-      'receivedAmount': 1,
-      'data': {
-        'bookingId': 'BK-000001',
-        'razorpayOrderId': 'order_old_rupee',
-        'pendingAmount': 2749,
-        'receivedAmount': 1,
-        'pickupOTP': '1111',
-      },
-    });
-    expect(firstRupeeAttached.needsCheckout, isFalse);
-    expect(firstRupeeAttached.order, isNull);
-    expect(firstRupeeAttached.booking!.due, 2749);
-    expect(
-      () => EvuddyApi.parseCreateOrder({
+        'data': {
+          'bookingId': 'BK-000001',
+          'pendingAmount': 0,
+          'receivedAmount': 2750,
+          'pickupOTP': '4321',
+        },
+      });
+      expect(captured.needsCheckout, isFalse);
+      expect(captured.booking!.hasPickupOtp, isTrue);
+      expect(captured.booking!.due, 0);
+      final firstRupeeAttached = EvuddyApi.parseCreateOrder({
         'success': true,
+        'alreadyCaptured': true,
         'remainingAmount': 2749,
         'receivedAmount': 1,
         'data': {
           'bookingId': 'BK-000001',
+          'razorpayOrderId': 'order_old_rupee',
           'pendingAmount': 2749,
+          'receivedAmount': 1,
+          'pickupOTP': '1111',
         },
-      }),
-      throwsA(isA<ApiException>()),
-    );
-  });
+      });
+      expect(firstRupeeAttached.needsCheckout, isFalse);
+      expect(firstRupeeAttached.order, isNull);
+      expect(firstRupeeAttached.booking!.due, 2749);
+      expect(
+        () => EvuddyApi.parseCreateOrder({
+          'success': true,
+          'remainingAmount': 2749,
+          'receivedAmount': 1,
+          'data': {'bookingId': 'BK-000001', 'pendingAmount': 2749},
+        }),
+        throwsA(isA<ApiException>()),
+      );
+    },
+  );
 
   test('alreadyCaptured of the first rupee is not remaining-pay success', () {
     final firstRupee = PaymentStart.settled(
@@ -716,7 +754,12 @@ void main() {
     expect(ok.validationError, isNull);
     expect(ok.toJson()['rtoAgreementAccepted'], isTrue);
     expect(ok.toJson()['rtoNomineeRelation'], 'Father');
-    expect(RtoAgreement.namePattern.hasMatch('Very Long Indian Name With Extra Words Allowed'), isTrue);
+    expect(
+      RtoAgreement.namePattern.hasMatch(
+        'Very Long Indian Name With Extra Words Allowed',
+      ),
+      isTrue,
+    );
   });
 
   test('parses booking history and receipts from website APIs', () {

@@ -88,7 +88,7 @@ class RegistrationDraft {
 
   double get currentDepositAmount {
     if (depositHeld > 0.009) return depositHeld;
-    final bookingDeposit = activeBooking?.securityDeposit ?? 0;
+    final bookingDeposit = activeBooking?.securityDepositHeld ?? 0;
     if (bookingDeposit > 0.009) return bookingDeposit;
     return 0;
   }
