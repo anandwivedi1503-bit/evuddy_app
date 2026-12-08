@@ -162,12 +162,16 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
     return n.toStringAsFixed(2);
   }
 
-  double _firstPaymentMinimum(double total) {
+  double _firstPaymentMinimum(double total, {bool? freeRide}) {
     if (total <= 0.009) return 0;
-    if (firstRideFreeForBooking) {
-      return catalogSecurityDeposit < total ? catalogSecurityDeposit : total;
-    }
-    return total;
+    final isFreeRide = freeRide ?? firstRideFreeForBooking;
+    final minimumDeposit = CatalogRates.minimumSecurityDeposit.toDouble();
+    final minimum = isFreeRide
+        ? minimumDeposit
+        : (total > catalogSecurityDeposit
+              ? total - catalogSecurityDeposit + minimumDeposit
+              : minimumDeposit);
+    return minimum < total ? minimum : total;
   }
 
   void _fillAmount(RiderBooking? b) {
@@ -177,9 +181,13 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
     }
     final due = b == null ? catalogPayable.toDouble() : _remainingCharge(b);
     final total = due > 0.009 ? due : catalogPayable.toDouble();
-    final suggested = b?.suggestedPayRupees ?? _firstPaymentMinimum(total);
+    final suggested = b != null && b.receivedAmount > 0.009
+        ? b.suggestedPayRupees
+        : total;
     amount.text = _moneyInput(
-      suggested > 0.009 ? suggested : _firstPaymentMinimum(total),
+      suggested > 0.009
+          ? suggested
+          : _firstPaymentMinimum(total, freeRide: b?.firstRideFree),
     );
   }
 
@@ -744,9 +752,9 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
         wizard = 4;
         note = created.message.isEmpty
             ? (created.firstRideFree
-                  ? 'First rental fare is free. Pay the full refundable security deposit to unlock pickup.'
+                  ? 'First rental fare is free. Deposit target ${CatalogRates.inr(catalogSecurityDeposit)}; pay at least ${CatalogRates.inr(CatalogRates.minimumSecurityDeposit)} now. Any balance stays pending.'
                   : (rental
-                        ? 'Scooter reserved. Pay the full rental amount and refundable deposit to get pickup OTP.'
+                        ? 'Scooter reserved. Pay the full rental amount and at least ${CatalogRates.inr(CatalogRates.minimumSecurityDeposit)} toward the refundable deposit to get pickup OTP.'
                         : 'Agreement saved. Pay today’s GST-included fare plus the ${CatalogRates.inr(catalogSecurityDeposit)} refundable deposit in one Razorpay payment.'))
             : created.message;
         _fillAmount(created);
@@ -798,7 +806,7 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
         ? 1.0
         : (b.pickupPaymentTopUp > 0.009
               ? b.pickupPaymentTopUp
-              : _firstPaymentMinimum(maxDue));
+              : _firstPaymentMinimum(maxDue, freeRide: b.firstRideFree));
     if (b.remainingPayLocked) {
       amount.text = _moneyInput(pay);
     }
@@ -807,10 +815,10 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
         () => error = b.isRentToOwn
             ? 'Rent to Own needs today’s full GST-included amount plus deposit in one payment.'
             : (b.firstRideFree
-                  ? 'Pay the full refundable security deposit (${CatalogRates.inr(firstPaymentMinimum)}) to unlock pickup.'
+                  ? 'Pay at least ${CatalogRates.inr(firstPaymentMinimum)} toward the ${CatalogRates.inr(CatalogRates.securityDeposit)} deposit target to unlock pickup.'
                   : (b.receivedAmount > 0.009 && !b.pickupPaymentMet
                         ? 'Pay the remaining ${CatalogRates.inr(firstPaymentMinimum)} to complete the rental amount and deposit.'
-                        : 'Pay the full rental amount and deposit (${CatalogRates.inr(firstPaymentMinimum)}) before pickup.')),
+                        : 'Pay the full rental fare plus at least ${CatalogRates.inr(CatalogRates.minimumSecurityDeposit)} toward the ${CatalogRates.inr(CatalogRates.securityDeposit)} deposit. Amount due now: ${CatalogRates.inr(firstPaymentMinimum)}.')),
       );
       return;
     }
@@ -1510,22 +1518,22 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
                   ? (b.hasPickupOtp || b.pickupOtpVerified
                         ? 'Pickup OTP is issued. Razorpay will charge only the remaining due.'
                         : (b.firstRideFree
-                              ? 'The refundable security deposit is paid. Pickup OTP is being prepared.'
-                              : 'The full rental amount and deposit are paid. Pickup OTP is being prepared.'))
+                              ? 'Your deposit payment is recorded. The ₹2,500 target and any pending balance are shown below.'
+                              : 'Your rental payment is recorded. The ₹2,500 deposit target and any pending balance are shown below.'))
                   : (b.receivedAmount > 0.009 && !b.pickupPaymentMet
                         ? (b.firstRideFree
-                              ? 'Pay the remaining refundable security deposit (${CatalogRates.inr(b.pickupPaymentTopUp)}) to unlock pickup OTP.'
-                              : 'Pay at least ${CatalogRates.inr(b.pickupPaymentTopUp)} more to unlock pickup OTP. The rest can be paid during the ride.')
+                              ? 'Pay ${CatalogRates.inr(b.pickupPaymentTopUp)} more to reach the minimum deposit and unlock pickup OTP.'
+                              : 'Pay ${CatalogRates.inr(b.pickupPaymentTopUp)} more to cover the rental fare and minimum deposit for pickup OTP.')
                         : (b.receivedAmount > 0.009
                               ? 'Pay any remaining on Razorpay or as cash at the yard before ride-end OTP.'
                               : (b.firstRideFree
-                                    ? 'Your first rental fare is free. Pay the full refundable security deposit with Razorpay to get pickup OTP.'
-                                    : 'Pay the full rental amount and refundable deposit with Razorpay to get pickup OTP.'))))
+                                    ? 'Your first rental fare is free. Deposit target ₹2,500; pay at least ₹1,500 with Razorpay. Any balance stays pending.'
+                                    : 'Pay the full rental fare plus at least ₹1,500 of the ₹2,500 deposit with Razorpay. Any balance stays pending.'))))
             : (wizard == 3
                   ? (rental && firstRideFree == null
                         ? 'Confirming first-ride eligibility and the scooter deposit before reservation.'
                         : firstRideFreeApplies
-                        ? 'First standard rental fare is free. Pay the full refundable scooter deposit before pickup.'
+                        ? 'First standard rental fare is free. Deposit target ₹2,500; pay at least ₹1,500 before pickup.'
                         : 'GST included fare + refundable deposit. Then Razorpay — same as evuddy.com.')
                   : (rental
                         ? 'Hourly ₹60 · EVUDDY rental tiers from ₹130/day. Choose swaps and service to match your needs.'
@@ -2039,15 +2047,15 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
           const SizedBox(height: 12),
           InfoNote(
             text: b.firstRideFree
-                ? 'Pay the remaining deposit amount ${CatalogRates.inr(b.pickupPaymentTopUp)} to unlock pickup OTP.'
-                : 'Pay the remaining rental amount and deposit ${CatalogRates.inr(b.pickupPaymentTopUp)} to unlock pickup OTP.',
+                ? 'Pay ${CatalogRates.inr(b.pickupPaymentTopUp)} more to reach the minimum deposit and unlock pickup OTP.'
+                : 'Pay ${CatalogRates.inr(b.pickupPaymentTopUp)} more to cover the rental fare and minimum deposit for pickup OTP.',
           ),
         ] else if (!b.hasPickupOtp &&
             !b.pickupOtpVerified &&
             b.receivedAmount > 0.009) ...[
           const SizedBox(height: 12),
           const InfoNote(
-            text: 'Pickup OTP is issued after the full rental amount and refundable deposit have been paid.',
+            text: 'Pickup OTP is issued after the full rental fare and at least ₹1,500 of the ₹2,500 deposit target are paid.',
           ),
         ],
         if (b.pickupOtpVerified && b.pickupPaymentMet && !b.inRide) ...[
@@ -2097,8 +2105,8 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
         const SizedBox(height: 12),
         InfoNote(
           text: b.firstRideFree
-              ? 'Your first rental fare is free. Pay the full refundable security deposit to get pickup OTP.'
-              : 'Reserve is holding the scooter. Pay the full rental amount and refundable deposit to get pickup OTP.',
+              ? 'Your first rental fare is free. Deposit target ${CatalogRates.inr(b.securityDepositRequired)}; pay at least ${CatalogRates.inr(CatalogRates.minimumSecurityDeposit)} to get pickup OTP.'
+              : 'Reserve is holding the scooter. Pay the full rental fare and at least ₹1,500 toward the ₹2,500 deposit target to get pickup OTP.',
         ),
       ],
       if (b.completed) ...[
@@ -2157,8 +2165,9 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
         else
           EvuddyField(
             label: 'PAY AMOUNT',
-            hint:
-                'First payment must be at least ${CatalogRates.inr(_firstPaymentMinimum(b.due))}.',
+            hint: b.firstRideFree
+                ? 'Deposit target ${CatalogRates.inr(b.securityDepositRequired)}. Pay ${CatalogRates.inr(CatalogRates.minimumSecurityDeposit)}–${CatalogRates.inr(b.securityDepositRequired)} now; any balance stays pending.'
+                : 'Pay the full rental fare plus at least ${CatalogRates.inr(CatalogRates.minimumSecurityDeposit)} of the ${CatalogRates.inr(b.securityDepositRequired)} deposit target.',
             controller: amount,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [
@@ -2500,7 +2509,11 @@ class ScooterPickCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      Row(
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 10,
+                        runSpacing: 4,
                         children: [
                           Text(
                             'Battery ${vehicle.batteryPercentage.round()}%',
@@ -2510,7 +2523,6 @@ class ScooterPickCard extends StatelessWidget {
                               fontSize: 12,
                             ),
                           ),
-                          const Spacer(),
                           Text(
                             fareLabel,
                             style: GoogleFonts.plusJakartaSans(

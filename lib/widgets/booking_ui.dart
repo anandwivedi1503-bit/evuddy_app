@@ -282,61 +282,71 @@ class BookStage extends StatelessWidget {
       ),
       child: Scaffold(
         backgroundColor: const Color(0xFFF7F4EA),
-        body: Column(
-          children: [
-            _YellowHero(
-              showBack: showBack,
-              onBack: onBack,
-              kicker: kicker,
-              title: title,
-              subtitle: subtitle,
-              step: step,
-              of: of,
-            ),
-            Expanded(
-              child: GestureDetector(
-                onTap: () => FocusScope.of(context).unfocus(),
-                behavior: HitTestBehavior.translucent,
-                child: ListView(
-                  physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(18, 18, 18, 20),
-                  children: [
-                    if (hero != null) ...[hero!, const SizedBox(height: 16)],
-                    ...children,
-                    if (error != null) ...[
-                      const SizedBox(height: 14),
-                      _BookError(text: error!),
-                    ],
-                  ],
-                ),
+        resizeToAvoidBottomInset: false,
+        body: AnimatedPadding(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: Column(
+            children: [
+              _YellowHero(
+                showBack: showBack,
+                onBack: onBack,
+                kicker: kicker,
+                title: title,
+                subtitle: subtitle,
+                step: step,
+                of: of,
               ),
-            ),
-            if (footer != null)
-              DecoratedBox(
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Color(0x14000000),
-                      blurRadius: 18,
-                      offset: Offset(0, -6),
-                    ),
-                  ],
-                ),
-                child: SafeArea(
-                  top: false,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: MediaQuery.sizeOf(context).height * 0.42,
-                    ),
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
-                      child: footer,
-                    ),
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => FocusScope.of(context).unfocus(),
+                  behavior: HitTestBehavior.translucent,
+                  child: ListView(
+                    physics: const BouncingScrollPhysics(),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.fromLTRB(18, 18, 18, 20),
+                    children: [
+                      if (hero != null) ...[hero!, const SizedBox(height: 16)],
+                      ...children,
+                      if (error != null) ...[
+                        const SizedBox(height: 14),
+                        _BookError(text: error!),
+                      ],
+                    ],
                   ),
                 ),
               ),
-          ],
+              if (footer != null)
+                DecoratedBox(
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Color(0x14000000),
+                        blurRadius: 18,
+                        offset: Offset(0, -6),
+                      ),
+                    ],
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: MediaQuery.sizeOf(context).height * 0.42,
+                      ),
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
+                        child: footer,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -364,6 +374,7 @@ class _YellowHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Container(
       width: double.infinity,
       decoration: const BoxDecoration(
@@ -373,7 +384,7 @@ class _YellowHero extends StatelessWidget {
       child: SafeArea(
         bottom: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 22),
+          padding: EdgeInsets.fromLTRB(16, 8, 16, keyboardOpen ? 10 : 22),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -422,38 +433,40 @@ class _YellowHero extends StatelessWidget {
                     const SizedBox(width: 40),
                 ],
               ),
-              const SizedBox(height: 18),
-              Text(
-                kicker.toUpperCase(),
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 11,
-                  letterSpacing: 2.2,
-                  fontWeight: FontWeight.w800,
-                  color: Evuddy.ink.withValues(alpha: 0.7),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                title,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 28,
-                  height: 1.12,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.8,
-                  color: Evuddy.ink,
-                ),
-              ),
-              if (subtitle != null) ...[
-                const SizedBox(height: 8),
+              if (!keyboardOpen) ...[
+                const SizedBox(height: 18),
                 Text(
-                  subtitle!,
+                  kicker.toUpperCase(),
                   style: GoogleFonts.plusJakartaSans(
-                    fontSize: 13.5,
-                    height: 1.45,
-                    fontWeight: FontWeight.w600,
-                    color: Evuddy.ink.withValues(alpha: 0.72),
+                    fontSize: 11,
+                    letterSpacing: 2.2,
+                    fontWeight: FontWeight.w800,
+                    color: Evuddy.ink.withValues(alpha: 0.7),
                   ),
                 ),
+                const SizedBox(height: 8),
+                Text(
+                  title,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 28,
+                    height: 1.12,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.8,
+                    color: Evuddy.ink,
+                  ),
+                ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    subtitle!,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 13.5,
+                      height: 1.45,
+                      fontWeight: FontWeight.w600,
+                      color: Evuddy.ink.withValues(alpha: 0.72),
+                    ),
+                  ),
+                ],
               ],
             ],
           ),
