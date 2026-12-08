@@ -2225,15 +2225,22 @@ class RiderBooking {
     final total = totalPayable;
     if (total <= 0.009) return 0;
     if (isRentToOwn) return total;
-    if (firstRideFree) {
-      final acceptedDeposit = securityDepositHeld > 0.009
-          ? securityDepositHeld
-          : securityDepositRequired;
-      return acceptedDeposit > 0.009
-          ? (acceptedDeposit < total ? acceptedDeposit : total)
-          : total;
-    }
-    return total;
+    final requiredDeposit = securityDepositRequired > 0.009
+        ? securityDepositRequired
+        : CatalogRates.securityDeposit.toDouble();
+    final minimumDeposit = CatalogRates.minimumSecurityDeposit
+        .toDouble()
+        .clamp(0, requiredDeposit)
+        .toDouble();
+    // Keep the rider-visible target at ₹2,500 while matching the server's
+    // ₹1,500 pickup floor. Paid rides still require their entire rental fare.
+    final rentalCharge = firstRideFree
+        ? 0.0
+        : paymentDue > 0.009
+        ? (total - requiredDeposit).clamp(0, 1e12).toDouble()
+        // Legacy payloads without a paymentDue split keep their full balance.
+        : total;
+    return (rentalCharge + minimumDeposit).clamp(0, total).toDouble();
   }
 
   double get pickupPaymentTopUp =>

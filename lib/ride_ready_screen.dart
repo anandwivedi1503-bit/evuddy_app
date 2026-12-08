@@ -817,7 +817,7 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
       setState(
         () => error = b.isRentToOwn
             ? 'Rent to Own needs today’s full GST-included amount plus deposit in one payment.'
-            : 'Enter an amount within the amount due to continue.',
+            : 'Enter ${CatalogRates.inr(firstPaymentMinimum)}–${CatalogRates.inr(maxDue)}.',
       );
       return;
     }

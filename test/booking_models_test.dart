@@ -176,6 +176,28 @@ void main() {
     expect(partialFirstFreeDeposit.securityDepositPending, 1000);
     expect(partialFirstFreeDeposit.pickupPaymentThreshold, 1500);
     expect(partialFirstFreeDeposit.pickupPaymentMet, isTrue);
+    final unpaidFirstFreeDeposit = RiderBooking.fromJson({
+      'rentalMode': 'Daily',
+      'firstRideFree': true,
+      'paymentDue': 2500,
+      'receivedAmount': 0,
+      'pendingAmount': 2500,
+      'securityDeposit': 2500,
+      'securityDepositRequired': 2500,
+    });
+    expect(unpaidFirstFreeDeposit.securityDepositRequired, 2500);
+    expect(unpaidFirstFreeDeposit.pickupPaymentThreshold, 1500);
+    expect(unpaidFirstFreeDeposit.pickupPaymentTopUp, 1500);
+    final unpaidPaidRide = RiderBooking.fromJson({
+      'rentalMode': 'Daily',
+      'firstRideFree': false,
+      'paymentDue': 3500,
+      'receivedAmount': 0,
+      'pendingAmount': 3500,
+      'securityDeposit': 2500,
+      'securityDepositRequired': 2500,
+    });
+    expect(unpaidPaidRide.pickupPaymentThreshold, 2500);
     expect(
       RiderBooking.fromJson({
         'rentalMode': 'Daily',
