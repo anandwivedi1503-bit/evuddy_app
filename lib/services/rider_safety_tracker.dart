@@ -43,6 +43,9 @@ class RiderSafetyTracker {
     required String idToken,
   }) async {
     if (bookingId.isEmpty || idToken.isEmpty) return false;
+    if (_sub != null && _bookingId == bookingId && _idToken == idToken) {
+      return true;
+    }
     await stop();
     final ok = await ensurePermission();
     if (!ok) return false;
