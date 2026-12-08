@@ -1968,11 +1968,32 @@ class RiderBooking {
         CatalogRates.securityDeposit.toDouble();
     final depositHeld =
         _asDouble(m['securityDepositHeld'] ?? e['securityDepositHeld']) ?? 0;
+    final isFirstRideFree =
+        m['firstRideFree'] == true || e['firstRideFree'] == true;
+    final rateApplied = _asDouble(m['rateApplied'] ?? e['rateApplied']) ?? 0;
+    final totalAmount = _asDouble(m['totalAmount'] ?? e['totalAmount']) ?? 0;
+    final gstAmount = _asDouble(m['gstAmount'] ?? e['gstAmount']) ?? 0;
+    final hasRentalBreakdown =
+        m['rateApplied'] != null ||
+        e['rateApplied'] != null ||
+        m['totalAmount'] != null ||
+        e['totalAmount'] != null ||
+        gstAmount > 0;
+    final rentalCharge = isFirstRideFree
+        ? 0.0
+        : hasRentalBreakdown
+        ? (rateApplied > 0 ? rateApplied : totalAmount) + gstAmount
+        : (billed - depositRequired).clamp(0, 1e12).toDouble();
+    final calculatedDepositCollected =
+        (received - rentalCharge).clamp(0, depositRequired).toDouble();
     final depositCollected =
         _asDouble(
           m['securityDepositCollected'] ?? e['securityDepositCollected'],
         ) ??
-        depositHeld;
+        depositHeld.clamp(0, depositRequired).toDouble().clamp(
+          calculatedDepositCollected,
+          depositRequired,
+        ).toDouble();
     final depositPending =
         _asDouble(m['securityDepositPending'] ?? e['securityDepositPending']) ??
         (depositRequired - depositCollected).clamp(0, 1e12).toDouble();
