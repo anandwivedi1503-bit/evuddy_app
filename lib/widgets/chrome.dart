@@ -339,6 +339,7 @@ class EvuddyField extends StatefulWidget {
     this.suffix,
     this.readOnly = false,
     this.onTap,
+    this.onChanged,
     this.voiceKind,
   });
 
@@ -353,6 +354,7 @@ class EvuddyField extends StatefulWidget {
   final Widget? suffix;
   final bool readOnly;
   final VoidCallback? onTap;
+  final ValueChanged<String>? onChanged;
   final VoiceKind? voiceKind;
 
   @override
@@ -423,6 +425,7 @@ class _EvuddyFieldState extends State<EvuddyField> {
                   textCapitalization: widget.textCapitalization,
                   readOnly: widget.readOnly,
                   onTap: widget.onTap,
+                  onChanged: widget.onChanged,
                   cursorColor: Evuddy.ink,
                   cursorWidth: 2,
                   decoration: InputDecoration(
