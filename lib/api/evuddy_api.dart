@@ -1968,11 +1968,32 @@ class RiderBooking {
         CatalogRates.securityDeposit.toDouble();
     final depositHeld =
         _asDouble(m['securityDepositHeld'] ?? e['securityDepositHeld']) ?? 0;
+    final isFirstRideFree =
+        m['firstRideFree'] == true || e['firstRideFree'] == true;
+    final rateApplied = _asDouble(m['rateApplied'] ?? e['rateApplied']) ?? 0;
+    final totalAmount = _asDouble(m['totalAmount'] ?? e['totalAmount']) ?? 0;
+    final gstAmount = _asDouble(m['gstAmount'] ?? e['gstAmount']) ?? 0;
+    final hasRentalBreakdown =
+        m['rateApplied'] != null ||
+        e['rateApplied'] != null ||
+        m['totalAmount'] != null ||
+        e['totalAmount'] != null ||
+        gstAmount > 0;
+    final rentalCharge = isFirstRideFree
+        ? 0.0
+        : hasRentalBreakdown
+        ? (rateApplied > 0 ? rateApplied : totalAmount) + gstAmount
+        : (billed - depositRequired).clamp(0, 1e12).toDouble();
+    final calculatedDepositCollected =
+        (received - rentalCharge).clamp(0, depositRequired).toDouble();
     final depositCollected =
         _asDouble(
           m['securityDepositCollected'] ?? e['securityDepositCollected'],
         ) ??
-        depositHeld;
+        depositHeld.clamp(0, depositRequired).toDouble().clamp(
+          calculatedDepositCollected,
+          depositRequired,
+        ).toDouble();
     final depositPending =
         _asDouble(m['securityDepositPending'] ?? e['securityDepositPending']) ??
         (depositRequired - depositCollected).clamp(0, 1e12).toDouble();
@@ -2204,15 +2225,23 @@ class RiderBooking {
     final total = totalPayable;
     if (total <= 0.009) return 0;
     if (isRentToOwn) return total;
-    if (firstRideFree) {
-      final acceptedDeposit = securityDepositHeld > 0.009
-          ? securityDepositHeld
-          : securityDepositRequired;
-      return acceptedDeposit > 0.009
-          ? (acceptedDeposit < total ? acceptedDeposit : total)
-          : total;
-    }
-    return total;
+    final requiredDeposit = securityDepositRequired > 0.009
+        ? securityDepositRequired
+        : CatalogRates.securityDeposit.toDouble();
+    final minimumDeposit = CatalogRates.minimumSecurityDeposit
+        .toDouble()
+        .clamp(0, requiredDeposit)
+        .toDouble();
+    // Match the server: the rider sees a ₹2,500 target, but may pay ₹1,500
+    // toward it to unlock pickup. Later rentals still require the full fare.
+    final rentalCharge = firstRideFree
+        ? 0.0
+        : paymentDue > 0.009
+        ? (total - requiredDeposit).clamp(0, 1e12).toDouble()
+        // Legacy booking payloads without a paymentDue breakdown keep their
+        // existing full-balance threshold rather than guessing the fare split.
+        : total;
+    return (rentalCharge + minimumDeposit).clamp(0, total).toDouble();
   }
 
   double get pickupPaymentTopUp =>

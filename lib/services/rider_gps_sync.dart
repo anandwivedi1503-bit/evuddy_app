@@ -4,7 +4,7 @@ import '../api/evuddy_api.dart';
 import '../state/registration_draft.dart';
 import 'rider_safety_tracker.dart';
 
-/// Keeps phone GPS uplink on whenever the server says the trip is live (not only after one screen action).
+/// Keeps phone GPS uplink on only while the server says the ride is in progress.
 class RiderGpsSync {
   RiderGpsSync._();
 
@@ -25,10 +25,7 @@ class RiderGpsSync {
       return;
     }
 
-    final track = booking.inRide ||
-        booking.pickupOtpVerified ||
-        (booking.hasPickupOtp && booking.receivedAmount >= 0.99);
-    if (!track) {
+    if (!booking.inRide) {
       await RiderSafetyTracker.instance.stop();
       return;
     }
