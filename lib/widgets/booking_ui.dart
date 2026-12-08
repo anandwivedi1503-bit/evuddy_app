@@ -273,6 +273,8 @@ class BookStage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final screenHeight = MediaQuery.sizeOf(context).height;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
@@ -336,7 +338,7 @@ class BookStage extends StatelessWidget {
                     top: false,
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
-                        maxHeight: MediaQuery.sizeOf(context).height * 0.42,
+                        maxHeight: screenHeight * (keyboardOpen ? 0.22 : 0.42),
                       ),
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
@@ -403,9 +405,10 @@ class _YellowHero extends StatelessWidget {
                     ClipOval(
                       child: Image.asset(
                         Evuddy.appIconAsset,
-                        width: 40,
-                        height: 40,
+                        width: 48,
+                        height: 48,
                         fit: BoxFit.cover,
+                        filterQuality: FilterQuality.high,
                       ),
                     ),
                   const SizedBox(width: 12),

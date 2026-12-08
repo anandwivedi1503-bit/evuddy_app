@@ -154,9 +154,9 @@ class _CommandCenterScreenState extends State<CommandCenterScreen>
     }
     if (points.isEmpty) {
       points.add({
-        'lat': 26.8467,
-        'lng': 80.9462,
-        'label': hubs.isEmpty ? 'Evuddy Lucknow hub' : 'Hub ${hubs.first.name} (Lucknow)',
+        'lat': 26.86581,
+        'lng': 81.014562,
+        'label': hubs.isEmpty ? 'M.N. Energy & Irfaan Pvt Ltd' : 'Hub ${hubs.first.name} (Lucknow)',
         'kind': 'hub',
       });
     }
@@ -184,13 +184,6 @@ class _CommandCenterScreenState extends State<CommandCenterScreen>
           'lat': lat,
           'lng': lng,
           'label': 'Rider ${b.bookingId}',
-          'kind': 'rider',
-        });
-      } else if (points.isNotEmpty && (b.inRide || b.readyForPickup)) {
-        points.add({
-          'lat': points.first['lat'],
-          'lng': points.first['lng'],
-          'label': 'Rider ${b.bookingId} · at hub GPS',
           'kind': 'rider',
         });
       }
