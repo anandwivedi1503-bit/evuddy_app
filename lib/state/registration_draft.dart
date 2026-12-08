@@ -20,6 +20,10 @@ class RegistrationDraft {
   String fullName = '';
   String email = '';
   String comingThrough = 'Direct / Evuddy';
+  bool riderAgreementAccepted = false;
+  bool activeRideLocationConsentAccepted = false;
+  String riderAgreementVersion = '';
+  String activeRideLocationConsentVersion = '';
   String pickupCityAck = '';
 
   String aadhaar = '';
@@ -128,6 +132,10 @@ class RegistrationDraft {
     fullName = '';
     email = '';
     comingThrough = 'Direct / Evuddy';
+    riderAgreementAccepted = false;
+    activeRideLocationConsentAccepted = false;
+    riderAgreementVersion = '';
+    activeRideLocationConsentVersion = '';
     pickupCityAck = '';
     aadhaar = '';
     drivingLicense = '';
@@ -400,6 +408,12 @@ class RegistrationDraft {
       instagramId = m['instagramId']?.toString() ?? instagramId;
       facebookId = m['facebookId']?.toString() ?? facebookId;
       comingThrough = m['comingThrough']?.toString() ?? comingThrough;
+      riderAgreementAccepted = m['riderAgreementAccepted'] == true;
+      activeRideLocationConsentAccepted =
+          m['activeRideLocationConsentAccepted'] == true;
+      riderAgreementVersion = m['riderAgreementVersion']?.toString() ?? '';
+      activeRideLocationConsentVersion =
+          m['activeRideLocationConsentVersion']?.toString() ?? '';
       pickupCityAck = m['pickupCityAck']?.toString() ?? pickupCityAck;
       riderId = m['riderId']?.toString();
       approvalStatus = m['approvalStatus']?.toString() ?? approvalStatus;
@@ -469,6 +483,11 @@ class RegistrationDraft {
           'instagramId': instagramId,
           'facebookId': facebookId,
           'comingThrough': comingThrough,
+          'riderAgreementAccepted': riderAgreementAccepted,
+          'activeRideLocationConsentAccepted':
+              activeRideLocationConsentAccepted,
+          'riderAgreementVersion': riderAgreementVersion,
+          'activeRideLocationConsentVersion': activeRideLocationConsentVersion,
           'pickupCityAck': pickupCityAck,
           'riderId': riderId,
           'approvalStatus': approvalStatus,

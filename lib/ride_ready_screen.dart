@@ -9,6 +9,7 @@ import 'api/firebase_phone.dart';
 import 'api/razorpay_checkout.dart';
 import 'confirm_mobile_screen.dart';
 import 'open_link.dart';
+import 'rider_consent.dart';
 import 'services/booking_end_schedule.dart';
 import 'services/receipt_delivery.dart';
 import 'services/rider_gps_sync.dart';
@@ -1145,7 +1146,112 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
     }
   }
 
+  Future<bool> _reviewUpdatedRideConsents() async {
+    final draft = registrationDraft;
+    final agreementCurrent =
+        draft.riderAgreementAccepted &&
+        draft.riderAgreementVersion == riderAgreementVersion;
+    final locationCurrent =
+        draft.activeRideLocationConsentAccepted &&
+        draft.activeRideLocationConsentVersion ==
+            activeRideLocationConsentVersion;
+    if (agreementCurrent && locationCurrent) return true;
+
+    var agreeToRiderTerms = agreementCurrent;
+    var agreeToRideLocation = locationCurrent;
+    final accepted = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Before your ride starts'),
+          content: SizedBox(
+            width: 480,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Rider responsibility agreement',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(riderAgreementText),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Active-ride location sharing',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(activeRideLocationConsentText),
+                  const SizedBox(height: 12),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: agreeToRiderTerms,
+                    title: const Text(
+                      'I accept the rider responsibility agreement.',
+                    ),
+                    onChanged: (value) =>
+                        setDialogState(() => agreeToRiderTerms = value == true),
+                  ),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: agreeToRideLocation,
+                    title: const Text(
+                      'I consent to phone GPS sharing only during this active ride.',
+                    ),
+                    onChanged: (value) => setDialogState(
+                      () => agreeToRideLocation = value == true,
+                    ),
+                  ),
+                  const Text(
+                    'The next system prompt asks for location permission. EVUDDY’s app shares phone GPS with authorized operations during the active ride; sharing stops when the ride ends. Android shows an active location notification. If location is denied or switched off, the ride cannot start. Scooter IoT tracking is separate.',
+                    style: TextStyle(fontSize: 12, height: 1.4),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'The agreement text is a draft for EVUDDY counsel review; acceptance does not remove statutory rights or make a rider automatically liable for events outside their control.',
+                    style: TextStyle(
+                      fontSize: 11,
+                      height: 1.4,
+                      color: Colors.black54,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Not now'),
+            ),
+            FilledButton(
+              onPressed: agreeToRiderTerms && agreeToRideLocation
+                  ? () => Navigator.of(dialogContext).pop(true)
+                  : null,
+              child: const Text('Accept and continue'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (accepted != true) return false;
+
+    draft
+      ..riderAgreementAccepted = true
+      ..riderAgreementVersion = riderAgreementVersion
+      ..activeRideLocationConsentAccepted = true
+      ..activeRideLocationConsentVersion = activeRideLocationConsentVersion;
+    await draft.persist();
+    return true;
+  }
+
   Future<void> _ride(bool start) async {
+    String? activeRideToken;
     final current = booking;
     if (start && current != null && !current.pickupOtpVerified) {
       setState(
@@ -1174,6 +1280,38 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
             'Pay remaining ${CatalogRates.inr(_remainingCharge(current))} on Razorpay before ride-end OTP.',
       );
       return;
+    }
+    if (start) {
+      try {
+        final accepted = await _reviewUpdatedRideConsents();
+        if (!accepted) return;
+
+        final locationReady = await RiderSafetyTracker.instance
+            .ensurePermission();
+        if (!locationReady) {
+          if (mounted) {
+            setState(
+              () => error = 'Location permission and device location are required to start a tracked rental ride. Turn location on or allow it in App settings, then tap Start ride again.',
+            );
+          }
+          return;
+        }
+
+        final consentToken = await registrationDraft.freshToken();
+        if (consentToken == null || consentToken.isEmpty) {
+          if (mounted) {
+            setState(
+              () => error = 'Sign in again with your registered phone before starting the ride.',
+            );
+          }
+          return;
+        }
+        await EvuddyApi.acceptRiderConsents(idToken: consentToken);
+        activeRideToken = consentToken;
+      } catch (consentError) {
+        if (mounted) setState(() => error = userFacingError(consentError));
+        return;
+      }
     }
     setState(() {
       busy = true;
@@ -1223,23 +1361,32 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
         _fillAmount(mine ?? booking);
       });
       final active = mine ?? booking;
-      final rideToken = registrationDraft.firebaseIdToken;
+      final rideToken = start
+          ? (activeRideToken ?? await registrationDraft.freshToken())
+          : null;
       if (start &&
           active != null &&
           rideToken != null &&
-          active.rentalEndDate != null) {
-        await _scheduleReminders(
-          bookingId: active.bookingId,
-          duration: active.rentalMode,
-          units: active.rentalMode == 'Hourly'
-              ? active.rentalHours
-              : rentalUnits,
-          rideEndsAt: active.rentalEndDate!,
-        );
-        await RiderSafetyTracker.instance.start(
+          active.rentalMode != 'Rent To Own') {
+        if (active.rentalEndDate != null) {
+          await _scheduleReminders(
+            bookingId: active.bookingId,
+            duration: active.rentalMode,
+            units: active.rentalMode == 'Hourly'
+                ? active.rentalHours
+                : rentalUnits,
+            rideEndsAt: active.rentalEndDate!,
+          );
+        }
+        final trackingStarted = await RiderSafetyTracker.instance.start(
           bookingId: active.bookingId,
           idToken: rideToken,
         );
+        if (!trackingStarted && mounted) {
+          setState(
+            () => note = 'Ride started, but phone GPS is paused. Enable location to resume sharing; scooter IoT tracking is separate.',
+          );
+        }
         await SecurityAlertHub.instance.push(
           title: 'Ride started',
           body: 'Safety GPS is active. You will get a reminder 1 hour before your plan ends.',

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'state/registration_draft.dart';
 import 'submitted_screen.dart';
 import 'shell.dart';
 import 'theme/evuddy.dart';
+import 'rider_consent.dart';
 import 'widgets/booking_ui.dart';
 import 'widgets/chrome.dart';
 
@@ -23,6 +25,22 @@ class _UploadDocumentsScreenState extends State<UploadDocumentsScreen> {
   String? progress;
   bool busy = false;
   final _picker = ImagePicker();
+
+  Future<void> _showConsentText(String title, String text) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: SingleChildScrollView(child: Text(text)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
 
   Future<void> _pick(void Function(String path) assign) async {
     final source = await showModalBottomSheet<ImageSource>(
@@ -48,12 +66,18 @@ class _UploadDocumentsScreenState extends State<UploadDocumentsScreen> {
                 ),
                 const SizedBox(height: 12),
                 ListTile(
-                  leading: const Icon(Icons.photo_camera_outlined, color: Evuddy.greenDeep),
+                  leading: const Icon(
+                    Icons.photo_camera_outlined,
+                    color: Evuddy.greenDeep,
+                  ),
                   title: const Text('Camera'),
                   onTap: () => Navigator.pop(ctx, ImageSource.camera),
                 ),
                 ListTile(
-                  leading: const Icon(Icons.photo_library_outlined, color: Evuddy.greenDeep),
+                  leading: const Icon(
+                    Icons.photo_library_outlined,
+                    color: Evuddy.greenDeep,
+                  ),
                   title: const Text('Gallery'),
                   onTap: () => Navigator.pop(ctx, ImageSource.gallery),
                 ),
@@ -102,12 +126,27 @@ class _UploadDocumentsScreenState extends State<UploadDocumentsScreen> {
 
   Future<void> _complete() async {
     final d = registrationDraft;
-    if (d.aadhaarFrontPath == null || d.aadhaarBackPath == null || d.profilePhotoPath == null) {
-      setState(() => error = 'Aadhaar front, Aadhaar back and a profile photo are required.');
+    if (d.aadhaarFrontPath == null ||
+        d.aadhaarBackPath == null ||
+        d.profilePhotoPath == null) {
+      setState(
+        () => error =
+            'Aadhaar front, Aadhaar back and a profile photo are required.',
+      );
       return;
     }
     if (d.aadhaarFrontPath == d.aadhaarBackPath) {
       setState(() => error = 'Aadhaar front and back cannot be the same file.');
+      return;
+    }
+    if (!d.riderAgreementAccepted ||
+        d.riderAgreementVersion != riderAgreementVersion ||
+        !d.activeRideLocationConsentAccepted ||
+        d.activeRideLocationConsentVersion !=
+            activeRideLocationConsentVersion) {
+      setState(
+        () => error = 'Read and accept the rider agreement and active-ride location notice to continue.',
+      );
       return;
     }
     setState(() {
@@ -116,7 +155,11 @@ class _UploadDocumentsScreenState extends State<UploadDocumentsScreen> {
       progress = 'Preparing your registration…';
     });
     try {
-      final front = await _up(d.aadhaarFrontPath, 'Aadhaar front', 'aadhaar-front');
+      final front = await _up(
+        d.aadhaarFrontPath,
+        'Aadhaar front',
+        'aadhaar-front',
+      );
       final back = await _up(d.aadhaarBackPath, 'Aadhaar back', 'aadhaar-back');
       final lf = await _up(d.licenseFrontPath, 'licence front', 'dl-front');
       final lb = await _up(d.licenseBackPath, 'licence back', 'dl-back');
@@ -144,6 +187,8 @@ class _UploadDocumentsScreenState extends State<UploadDocumentsScreen> {
         'facebookId': d.facebookId,
         'comingThrough': d.comingThrough,
         'pickupCityAck': d.pickupCityAck,
+        'riderAgreementAccepted': true,
+        'activeRideLocationConsentAccepted': true,
         'reference1Name': d.reference1Name,
         'reference1Phone': d.reference1Phone,
         'reference2Name': d.reference2Name,
@@ -172,9 +217,12 @@ class _UploadDocumentsScreenState extends State<UploadDocumentsScreen> {
       }
       d
         ..riderId = result.riderId
-        ..approvalStatus = result.riderStatus ??
+        ..approvalStatus =
+            result.riderStatus ??
             (result.ok ? 'Under Review' : d.approvalStatus)
-        ..bookingEnabled = result.bookingEnabled;
+        ..bookingEnabled = result.bookingEnabled
+        ..riderAgreementVersion = riderAgreementVersion
+        ..activeRideLocationConsentVersion = activeRideLocationConsentVersion;
       if (photo.isNotEmpty) {
         d.profilePhotoUrl = photo;
       }
@@ -205,8 +253,7 @@ class _UploadDocumentsScreenState extends State<UploadDocumentsScreen> {
     return BookStage(
       kicker: 'Documents',
       title: 'Clear photos, faster approval',
-      subtitle:
-          'Aadhaar front, back and a face photo. Then admin Approve unlocks booking.',
+      subtitle: 'Upload both Aadhaar sides and your photo. Helpdesk compares your typed name and Aadhaar number with the documents before approval.',
       step: 4,
       error: error,
       footer: EvuddyButton(
@@ -252,6 +299,109 @@ class _UploadDocumentsScreenState extends State<UploadDocumentsScreen> {
           icon: Icons.person_outline_rounded,
           selected: d.profilePhoto,
           onTap: () => _pick((p) => d.profilePhotoPath = p),
+        ),
+        const SizedBox(height: 8),
+        Card(
+          color: const Color(0xFFFFF8E7),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Rider responsibility agreement'),
+                  subtitle: const Text(
+                    'Use the scooter lawfully, take reasonable care, and report loss or damage promptly.',
+                  ),
+                  trailing: TextButton(
+                    onPressed: () => _showConsentText(
+                      'Rider responsibility agreement',
+                      riderAgreementText,
+                    ),
+                    child: const Text('Read'),
+                  ),
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value:
+                      d.riderAgreementAccepted &&
+                      d.riderAgreementVersion == riderAgreementVersion,
+                  title: const Text('I have read and accept this agreement.'),
+                  onChanged: busy
+                      ? null
+                      : (value) {
+                          setState(() {
+                            d.riderAgreementAccepted = value == true;
+                            d.riderAgreementVersion = value == true
+                                ? riderAgreementVersion
+                                : '';
+                          });
+                          unawaited(d.persist());
+                        },
+                ),
+              ],
+            ),
+          ),
+        ),
+        Card(
+          color: const Color(0xFFEAF6FF),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Active-ride location sharing'),
+                  subtitle: const Text(
+                    'Phone GPS is shared with authorized EVUDDY operations only while a rental ride is active.',
+                  ),
+                  trailing: TextButton(
+                    onPressed: () => _showConsentText(
+                      'Active-ride location sharing notice',
+                      activeRideLocationConsentText,
+                    ),
+                    child: const Text('Read'),
+                  ),
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value:
+                      d.activeRideLocationConsentAccepted &&
+                      d.activeRideLocationConsentVersion ==
+                          activeRideLocationConsentVersion,
+                  title: const Text(
+                    'I understand and consent to this active-ride location sharing.',
+                  ),
+                  onChanged: busy
+                      ? null
+                      : (value) {
+                          setState(() {
+                            d.activeRideLocationConsentAccepted = value == true;
+                            d.activeRideLocationConsentVersion = value == true
+                                ? activeRideLocationConsentVersion
+                                : '';
+                          });
+                          unawaited(d.persist());
+                        },
+                ),
+                const Text(
+                  'The app asks for device location permission before the ride starts. Sharing ends when the ride ends; scooter IoT tracking is separate.',
+                  style: TextStyle(fontSize: 12, height: 1.4),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'The rider agreement is a draft and should be reviewed by EVUDDY’s Indian counsel before being treated as a final contract.',
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 1.4,
+                    color: Colors.black54,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ],
     );
