@@ -1067,6 +1067,22 @@ class EvuddyApi {
     );
   }
 
+  static Future<void> acceptRiderConsents({required String idToken}) async {
+    final response = await _post(
+      _u('/api/riders/me/consent'),
+      headers: _auth(idToken),
+      body: jsonEncode({
+        'riderAgreementAccepted': true,
+        'activeRideLocationConsentAccepted': true,
+      }),
+      timeout: const Duration(seconds: 15),
+    );
+    final data = _json(response);
+    if (data['success'] != true) {
+      throw ApiException(_message(data, 'Could not record your ride consent.'));
+    }
+  }
+
   static Future<RefundStart> requestDepositRefund({
     required String idToken,
     required String bookingId,

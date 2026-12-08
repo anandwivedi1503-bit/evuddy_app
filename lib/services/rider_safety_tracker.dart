@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import '../api/evuddy_api.dart';
 import 'security_alert_hub.dart';
@@ -21,35 +20,32 @@ class RiderSafetyTracker {
 
   Future<bool> ensurePermission() async {
     if (kIsWeb) return false;
-    final service = await Geolocator.isLocationServiceEnabled();
+    var service = await Geolocator.isLocationServiceEnabled();
     if (!service) {
-      await SecurityAlertHub.instance.push(
-        title: 'Turn on location for safety',
-        body: 'Evuddy uses your phone GPS only during an active ride — same idea as Rapido trip safety.',
-        category: 'safety',
-        security: true,
-      );
-      return false;
+      await Geolocator.openLocationSettings();
+      service = await Geolocator.isLocationServiceEnabled();
+      if (!service) return false;
     }
     var perm = await Geolocator.checkPermission();
     if (perm == LocationPermission.denied) {
       perm = await Geolocator.requestPermission();
     }
-    if (perm == LocationPermission.deniedForever || perm == LocationPermission.denied) {
-      await Permission.locationWhenInUse.request();
+    if (perm == LocationPermission.deniedForever) {
+      await Geolocator.openAppSettings();
       return false;
     }
+    if (perm == LocationPermission.denied) return false;
     return true;
   }
 
-  Future<void> start({
+  Future<bool> start({
     required String bookingId,
     required String idToken,
   }) async {
-    if (bookingId.isEmpty || idToken.isEmpty) return;
+    if (bookingId.isEmpty || idToken.isEmpty) return false;
     await stop();
     final ok = await ensurePermission();
-    if (!ok) return;
+    if (!ok) return false;
     _bookingId = bookingId;
     _idToken = idToken;
     await SecurityAlertHub.instance.push(
@@ -58,11 +54,36 @@ class RiderSafetyTracker {
       category: 'safety',
       security: true,
     );
-    const settings = LocationSettings(
-      accuracy: LocationAccuracy.high,
-      distanceFilter: 35,
+    final LocationSettings settings =
+        defaultTargetPlatform == TargetPlatform.android
+        ? AndroidSettings(
+            accuracy: LocationAccuracy.high,
+            distanceFilter: 20,
+            intervalDuration: const Duration(seconds: 15),
+            foregroundNotificationConfig: const ForegroundNotificationConfig(
+              notificationTitle: 'Evuddy ride location is active',
+              notificationText: 'Your phone location is shared with Evuddy operations during this ride. Sharing stops when the ride ends or device location is turned off.',
+              enableWakeLock: true,
+            ),
+          )
+        : const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            distanceFilter: 20,
+          );
+    _sub = Geolocator.getPositionStream(locationSettings: settings).listen(
+      _onPosition,
+      onError: (Object error) {
+        unawaited(
+          SecurityAlertHub.instance.push(
+            title: 'Ride GPS paused',
+            body: 'Phone GPS is unavailable. Turn on device location to resume sharing; scooter IoT tracking is separate.',
+            category: 'safety',
+            security: true,
+          ),
+        );
+      },
     );
-    _sub = Geolocator.getPositionStream(locationSettings: settings).listen(_onPosition);
+    return _sub != null;
   }
 
   Future<void> _onPosition(Position pos) async {
@@ -70,7 +91,8 @@ class RiderSafetyTracker {
     final bookingId = _bookingId;
     if (token == null || bookingId == null) return;
     final now = DateTime.now();
-    if (_lastUpload != null && now.difference(_lastUpload!) < const Duration(seconds: 45)) {
+    if (_lastUpload != null &&
+        now.difference(_lastUpload!) < const Duration(seconds: 15)) {
       return;
     }
     _lastUpload = now;
