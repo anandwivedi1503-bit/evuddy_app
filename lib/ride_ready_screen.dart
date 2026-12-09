@@ -104,17 +104,35 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
 
   String get durationKey => rental ? duration : 'Rent To Own';
 
-  bool get firstRideFreeApplies => rental && firstRideFree == true;
-  bool get firstRideFreeForBooking =>
-      booking?.firstRideFree ?? firstRideFreeApplies;
+  bool get firstRideFreeApplies =>
+      rental &&
+      firstRideFree == true &&
+      const {'Daily', 'Weekly', 'Monthly'}.contains(durationKey);
+  bool get firstRideFreeForBooking {
+    final saved = booking;
+    if (saved == null) return firstRideFreeApplies;
+    return saved.firstRideFree &&
+        const {'Daily', 'Weekly', 'Monthly'}.contains(saved.rentalMode);
+  }
 
-  int get catalogFare => firstRideFreeApplies
-      ? 0
-      : CatalogRates.amountForDuration(
-          durationKey,
-          units: rentalUnits,
-          rentalPlanId: rentalPlanId,
-        );
+  int get catalogFare {
+    final saved = booking;
+    if (saved != null &&
+        (saved.rateApplied + saved.gstAmount > 0.009 || saved.firstRideFree)) {
+      return (saved.rateApplied + saved.gstAmount).round();
+    }
+    return firstRideFreeApplies
+        ? CatalogRates.firstRideFare(
+            durationKey,
+            units: rentalUnits,
+            rentalPlanId: rentalPlanId,
+          )
+        : CatalogRates.amountForDuration(
+            durationKey,
+            units: rentalUnits,
+            rentalPlanId: rentalPlanId,
+          );
+  }
 
   double get catalogSecurityDeposit {
     final savedDeposit = booking?.securityDeposit ?? 0;
@@ -165,14 +183,10 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
 
   double _firstPaymentMinimum(double total, {bool? freeRide}) {
     if (total <= 0.009) return 0;
-    final isFreeRide = freeRide ?? firstRideFreeForBooking;
-    final minimumDeposit = CatalogRates.minimumSecurityDeposit.toDouble();
-    final minimum = isFreeRide
-        ? minimumDeposit
-        : (total > catalogSecurityDeposit
-              ? total - catalogSecurityDeposit + minimumDeposit
-              : minimumDeposit);
-    return minimum < total ? minimum : total;
+    if (durationKey == 'Rent To Own') return total;
+    return (catalogFare + CatalogRates.minimumSecurityDeposit)
+        .clamp(0, total)
+        .toDouble();
   }
 
   void _fillAmount(RiderBooking? b, {bool force = false}) {
@@ -184,14 +198,7 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
     }
     final due = b == null ? catalogPayable.toDouble() : _remainingCharge(b);
     final total = due > 0.009 ? due : catalogPayable.toDouble();
-    final suggested = b != null && b.receivedAmount > 0.009
-        ? b.suggestedPayRupees
-        : total;
-    amount.text = _moneyInput(
-      suggested > 0.009
-          ? suggested
-          : _firstPaymentMinimum(total, freeRide: b?.firstRideFree),
-    );
+    amount.text = _moneyInput(total);
   }
 
   @override
@@ -1647,7 +1654,7 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
                   fareLabel: rental && firstRideFree == null
                       ? 'Confirming first-ride price'
                       : firstRideFreeApplies
-                      ? 'First standard ride free'
+                      ? 'First rental day free'
                       : '${CatalogRates.inr(catalogFare)} GST included',
                   onTap: () => setState(() {
                     selected = v;
@@ -1705,7 +1712,7 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
                 rental && firstRideFree == null
                     ? 'The server is confirming first-ride eligibility and the scooter deposit.'
                     : firstRideFreeApplies
-                    ? 'Your first standard rental fare is free. The refundable security deposit is still payable.'
+                    ? 'Your first rental day is free. The plan price reflects this; the ₹2,500 refundable deposit target stays the same.'
                     : 'GST is included in the fare. The refundable security deposit is added — same as evuddy.com.',
                 style: GoogleFonts.plusJakartaSans(
                   color: Evuddy.muted,
