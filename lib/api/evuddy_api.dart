@@ -1431,6 +1431,22 @@ class CatalogRates {
     }
   }
 
+  /// Charge the selected eligible plan length after waiving its first day.
+  static int firstRideFare(
+    String duration, {
+    int units = 1,
+    String? rentalPlanId,
+  }) {
+    final listed = amountForDuration(
+      duration,
+      units: units,
+      rentalPlanId: rentalPlanId,
+    );
+    if (!const {'Daily', 'Weekly', 'Monthly'}.contains(duration)) return listed;
+    final dailyRate = rateForDuration('Daily', rentalPlanId: rentalPlanId);
+    return (listed - dailyRate).clamp(0, listed).toInt();
+  }
+
   /// Fixed rider-visible refundable deposit.
   static int payableForDuration(
     String duration, {
@@ -1910,6 +1926,10 @@ class RiderBooking {
     this.pendingAmount = 0,
     this.receivedAmount = 0,
     this.paymentDue = 0,
+    this.rateApplied = 0,
+    this.gstAmount = 0,
+    this.rentalUnits = 1,
+    this.serverPickupPaymentTopUp,
     this.pickupOtp = '',
     this.rideEndOtp = '',
     this.pickupOtpVerified = false,
@@ -1979,21 +1999,23 @@ class RiderBooking {
         m['totalAmount'] != null ||
         e['totalAmount'] != null ||
         gstAmount > 0;
-    final rentalCharge = isFirstRideFree
-        ? 0.0
-        : hasRentalBreakdown
+    final rentalCharge = hasRentalBreakdown
         ? (rateApplied > 0 ? rateApplied : totalAmount) + gstAmount
-        : (billed - depositRequired).clamp(0, 1e12).toDouble();
-    final calculatedDepositCollected =
-        (received - rentalCharge).clamp(0, depositRequired).toDouble();
+        : (isFirstRideFree
+              ? 0.0
+              : (billed - depositRequired).clamp(0, 1e12).toDouble());
+    final calculatedDepositCollected = (received - rentalCharge)
+        .clamp(0, depositRequired)
+        .toDouble();
     final depositCollected =
         _asDouble(
           m['securityDepositCollected'] ?? e['securityDepositCollected'],
         ) ??
-        depositHeld.clamp(0, depositRequired).toDouble().clamp(
-          calculatedDepositCollected,
-          depositRequired,
-        ).toDouble();
+        depositHeld
+            .clamp(0, depositRequired)
+            .toDouble()
+            .clamp(calculatedDepositCollected, depositRequired)
+            .toDouble();
     final depositPending =
         _asDouble(m['securityDepositPending'] ?? e['securityDepositPending']) ??
         (depositRequired - depositCollected).clamp(0, 1e12).toDouble();
@@ -2040,6 +2062,15 @@ class RiderBooking {
       pendingAmount: pending,
       receivedAmount: received,
       paymentDue: billed,
+      rateApplied: rateApplied,
+      gstAmount: gstAmount,
+      rentalUnits: (_asDouble(m['rentalUnits'] ?? e['rentalUnits']) ?? 1)
+          .round()
+          .clamp(1, 14)
+          .toInt(),
+      serverPickupPaymentTopUp: _asDouble(
+        m['pickupPaymentTopUp'] ?? e['pickupPaymentTopUp'],
+      ),
       pickupOtp:
           (m['pickupOTP'] ?? m['pickupOtp'] ?? e['pickupOTP'] ?? e['pickupOtp'])
               ?.toString() ??
@@ -2120,6 +2151,10 @@ class RiderBooking {
   final double pendingAmount;
   final double receivedAmount;
   final double paymentDue;
+  final double rateApplied;
+  final double gstAmount;
+  final int rentalUnits;
+  final double? serverPickupPaymentTopUp;
   final String pickupOtp;
   final String rideEndOtp;
   final bool pickupOtpVerified;
@@ -2224,6 +2259,10 @@ class RiderBooking {
   double get pickupPaymentThreshold {
     final total = totalPayable;
     if (total <= 0.009) return 0;
+    final serverTopUp = serverPickupPaymentTopUp;
+    if (serverTopUp != null) {
+      return (receivedAmount + serverTopUp).clamp(0, total).toDouble();
+    }
     if (isRentToOwn) return total;
     final requiredDeposit = securityDepositRequired > 0.009
         ? securityDepositRequired
@@ -2232,23 +2271,35 @@ class RiderBooking {
         .toDouble()
         .clamp(0, requiredDeposit)
         .toDouble();
-    // Keep the rider-visible target at ₹2,500 while matching the server's
-    // ₹1,500 pickup floor. Paid rides still require their entire rental fare.
-    final rentalCharge = firstRideFree
-        ? 0.0
+    final explicitRental = rateApplied + gstAmount;
+    final rentalCharge = explicitRental > 0.009
+        ? explicitRental
         : paymentDue > 0.009
         ? (total - requiredDeposit).clamp(0, 1e12).toDouble()
-        // Legacy payloads without a paymentDue split keep their full balance.
-        : total;
-    return (rentalCharge + minimumDeposit).clamp(0, total).toDouble();
+        : (firstRideFree ? 0.0 : total);
+    final actualDeposit = securityDepositHeld;
+    final depositToSecure =
+        actualDeposit >= minimumDeposit && actualDeposit < requiredDeposit
+        ? actualDeposit
+        : minimumDeposit;
+    return (rentalCharge + depositToSecure).clamp(0, total).toDouble();
   }
 
-  double get pickupPaymentTopUp =>
-      (pickupPaymentThreshold - receivedAmount).clamp(0, due).toDouble();
+  double get pickupPaymentTopUp {
+    final serverTopUp = serverPickupPaymentTopUp;
+    if (serverTopUp != null) {
+      final available = due > 0.009 ? due : totalPayable;
+      return serverTopUp.clamp(0.0, available).toDouble();
+    }
+    return (pickupPaymentThreshold - receivedAmount).clamp(0, due).toDouble();
+  }
 
-  bool get pickupPaymentMet =>
-      pickupPaymentThreshold > 0.009 &&
-      receivedAmount + 0.009 >= pickupPaymentThreshold;
+  bool get pickupPaymentMet {
+    final serverTopUp = serverPickupPaymentTopUp;
+    if (serverTopUp != null) return serverTopUp <= 0.009;
+    return pickupPaymentThreshold > 0.009 &&
+        receivedAmount + 0.009 >= pickupPaymentThreshold;
+  }
 
   bool get isRemainingPayment => pickupPaymentMet;
 
@@ -2257,9 +2308,8 @@ class RiderBooking {
 
   /// A regular ride must be paid in full before pickup; first-ride-free needs its deposit.
   double get suggestedPayRupees {
-    if (remainingPayLocked) return due > 0.009 ? due : 0;
     if (due <= 0.009) return 0;
-    return pickupPaymentTopUp;
+    return due;
   }
 
   bool get completed {
@@ -2318,6 +2368,10 @@ class RiderBooking {
       pendingAmount: pendingAmount,
       receivedAmount: receivedAmount,
       paymentDue: paymentDue,
+      rateApplied: rateApplied,
+      gstAmount: gstAmount,
+      rentalUnits: rentalUnits,
+      serverPickupPaymentTopUp: serverPickupPaymentTopUp,
       pickupOtp: pickupOtp ?? this.pickupOtp,
       rideEndOtp: rideEndOtp ?? this.rideEndOtp,
       pickupOtpVerified: pickupOtpVerified ?? this.pickupOtpVerified,
@@ -2357,6 +2411,11 @@ class RiderBooking {
     'pendingAmount': pendingAmount,
     'receivedAmount': receivedAmount,
     'paymentDue': paymentDue,
+    'rateApplied': rateApplied,
+    'gstAmount': gstAmount,
+    'rentalUnits': rentalUnits,
+    if (serverPickupPaymentTopUp != null)
+      'pickupPaymentTopUp': serverPickupPaymentTopUp,
     'pickupOTP': pickupOtp,
     'rideEndOTP': rideEndOtp,
     'pickupOTPVerified': pickupOtpVerified,
@@ -2401,6 +2460,11 @@ class RiderBooking {
       pendingAmount: preferLive ? live.pendingAmount : pendingAmount,
       receivedAmount: preferLive ? live.receivedAmount : receivedAmount,
       paymentDue: live.paymentDue > 0.009 ? live.paymentDue : paymentDue,
+      rateApplied: live.rateApplied > 0.009 ? live.rateApplied : rateApplied,
+      gstAmount: live.gstAmount > 0.009 ? live.gstAmount : gstAmount,
+      rentalUnits: live.rentalUnits > 1 ? live.rentalUnits : rentalUnits,
+      serverPickupPaymentTopUp:
+          live.serverPickupPaymentTopUp ?? serverPickupPaymentTopUp,
       pickupOtp: live.pickupOtp.isNotEmpty ? live.pickupOtp : pickupOtp,
       rideEndOtp: live.rideEndOtp.isNotEmpty ? live.rideEndOtp : rideEndOtp,
       pickupOtpVerified: live.pickupOtpVerified || pickupOtpVerified,
