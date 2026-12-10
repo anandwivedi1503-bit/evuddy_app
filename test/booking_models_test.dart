@@ -159,6 +159,43 @@ void main() {
       }).suggestedPayRupees,
       2750,
     );
+    final firstFreeDepositTopUp = RiderBooking.fromJson({
+      'rentalMode': 'Daily',
+      'firstRideFree': true,
+      'paymentDue': 2500,
+      'receivedAmount': 0,
+      'pendingAmount': 2500,
+      'securityDepositRequired': 2500,
+      'pickupPaymentTopUp': 1500,
+    });
+    expect(firstFreeDepositTopUp.pickupPaymentTopUp, 1500);
+    expect(firstFreeDepositTopUp.pickupPaymentThreshold, 1500);
+    expect(firstFreeDepositTopUp.suggestedPayRupees, 2500);
+
+    final firstFreeWeekly = RiderBooking.fromJson({
+      'rentalMode': 'Weekly',
+      'firstRideFree': true,
+      'paymentDue': 6194,
+      'receivedAmount': 0,
+      'pendingAmount': 6194,
+      'securityDepositRequired': 2500,
+      'rateApplied': 3518.1,
+      'gstAmount': 175.9,
+    });
+    expect(firstFreeWeekly.pickupPaymentThreshold, 5194);
+
+    final firstFreeWeeklyFromServer = RiderBooking.fromJson({
+      'booking': {
+        'rentalMode': 'Weekly',
+        'firstRideFree': true,
+        'paymentDue': 6194,
+        'receivedAmount': 0,
+        'pendingAmount': 6194,
+        'securityDepositRequired': 2500,
+      },
+      'pickupPaymentTopUp': 5194,
+    });
+    expect(firstFreeWeeklyFromServer.pickupPaymentTopUp, 5194);
     final partialFirstFreeDeposit = RiderBooking.fromJson({
       'rentalMode': 'Daily',
       'firstRideFree': true,
@@ -299,6 +336,10 @@ void main() {
     expect(FleetPartner.low.invest(5), 300000);
     expect(FleetPartner.high.invest(5), 450000);
     expect(CatalogRates.amountForDuration('Hourly'), 60);
+    expect(CatalogRates.firstRideFare('Daily', rentalPlanId: 'lite'), 0);
+    expect(CatalogRates.firstRideFare('Weekly', rentalPlanId: 'lite'), 1194);
+    expect(CatalogRates.firstRideFare('Monthly', rentalPlanId: 'lite'), 5771);
+    expect(CatalogRates.firstRideFare('Hourly', rentalPlanId: 'lite'), 60);
     expect(CatalogRates.amountForDuration('Hourly', units: 3), 180);
     expect(CatalogRates.amountForDuration('Daily'), 250);
     expect(CatalogRates.payableForDuration('Daily'), 2750);
