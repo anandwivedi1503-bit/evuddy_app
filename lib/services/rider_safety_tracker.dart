@@ -35,7 +35,8 @@ class RiderSafetyTracker {
     if (perm == LocationPermission.denied) {
       perm = await Geolocator.requestPermission();
     }
-    if (perm == LocationPermission.deniedForever || perm == LocationPermission.denied) {
+    if (perm == LocationPermission.deniedForever ||
+        perm == LocationPermission.denied) {
       await Permission.locationWhenInUse.request();
       return false;
     }
@@ -58,11 +59,28 @@ class RiderSafetyTracker {
       category: 'safety',
       security: true,
     );
-    const settings = LocationSettings(
-      accuracy: LocationAccuracy.high,
-      distanceFilter: 35,
-    );
-    _sub = Geolocator.getPositionStream(locationSettings: settings).listen(_onPosition);
+    final LocationSettings settings;
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      settings = AndroidSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 35,
+        intervalDuration: const Duration(seconds: 5),
+        foregroundNotificationConfig: const ForegroundNotificationConfig(
+          notificationTitle: 'EVUDDY ride safety',
+          notificationText: 'Your live location is shared with EVUDDY while this ride is active.',
+          notificationChannelName: 'Active ride location',
+          enableWakeLock: true,
+          setOngoing: true,
+        ),
+      );
+    } else {
+      settings = const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 35,
+      );
+    }
+    _sub = Geolocator.getPositionStream(locationSettings: settings)
+        .listen(_onPosition);
   }
 
   Future<void> _onPosition(Position pos) async {
@@ -70,7 +88,8 @@ class RiderSafetyTracker {
     final bookingId = _bookingId;
     if (token == null || bookingId == null) return;
     final now = DateTime.now();
-    if (_lastUpload != null && now.difference(_lastUpload!) < const Duration(seconds: 45)) {
+    if (_lastUpload != null &&
+        now.difference(_lastUpload!) < const Duration(seconds: 45)) {
       return;
     }
     _lastUpload = now;

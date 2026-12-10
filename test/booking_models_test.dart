@@ -159,6 +159,33 @@ void main() {
       }).suggestedPayRupees,
       2750,
     );
+    final awaitingFirstFreeDeposit = RiderBooking.fromJson({
+      'rentalMode': 'Daily',
+      'firstRideFree': true,
+      'paymentDue': 2500,
+      'receivedAmount': 0,
+      'pendingAmount': 2500,
+      'securityDeposit': 2500,
+      'securityDepositRequired': 2500,
+      'pickupPaymentTopUp': 1500,
+    });
+    expect(awaitingFirstFreeDeposit.securityDepositRequired, 2500);
+    expect(awaitingFirstFreeDeposit.pickupPaymentTopUp, 1500);
+    expect(awaitingFirstFreeDeposit.pickupPaymentThreshold, 1500);
+    expect(awaitingFirstFreeDeposit.pickupPaymentMet, isFalse);
+    expect(awaitingFirstFreeDeposit.suggestedPayRupees, 2500);
+
+    final awaitingFirstWeeklyDeposit = RiderBooking.fromJson({
+      'rentalMode': 'Weekly',
+      'firstRideFree': true,
+      'paymentDue': 3694,
+      'receivedAmount': 0,
+      'pendingAmount': 3694,
+      'securityDeposit': 2500,
+      'securityDepositRequired': 2500,
+    });
+    expect(awaitingFirstWeeklyDeposit.pickupPaymentThreshold, 2694);
+
     final partialFirstFreeDeposit = RiderBooking.fromJson({
       'rentalMode': 'Daily',
       'firstRideFree': true,
