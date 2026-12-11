@@ -43,7 +43,8 @@ class RideReadyScreen extends StatefulWidget {
 
 class _RideReadyScreenState extends State<RideReadyScreen> {
   String duration = registrationDraft.chosenDuration ?? 'Daily';
-  String rentalPlanId = registrationDraft.rentalPlanId ?? 'lite';
+  String rentalPlanId =
+      CatalogRates.rentalTier(registrationDraft.rentalPlanId)?.id ?? 'lite';
   int rentalUnits = registrationDraft.rentalUnits;
   int wizard = 2;
   bool? firstRideFree;
@@ -492,7 +493,9 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
               .where((v) => h == null || hubMatches(v.currentHub, h))
               .toList()
             ..sort(
-              (a, b) => b.batteryPercentage.compareTo(a.batteryPercentage),
+              (a, b) => (b.batteryPercentage ?? -1).compareTo(
+                a.batteryPercentage ?? -1,
+              ),
             );
       final wide = h == null;
 
@@ -613,7 +616,9 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
         vehicles = [
           ...vehicles,
           ...atHub.where((vehicle) => !known.contains(vehicle.vehicleId)),
-        ]..sort((a, b) => b.batteryPercentage.compareTo(a.batteryPercentage));
+        ]..sort((a, b) => (b.batteryPercentage ?? -1).compareTo(
+          a.batteryPercentage ?? -1,
+        ));
         bikeCursor = page.nextCursor;
         bikesHaveMore = page.hasMore;
         _loadedOlderBikes = true;
@@ -1615,6 +1620,8 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
               RentalUnitsStepper(
                 duration: duration,
                 units: rentalUnits,
+                rentalPlanId: rentalPlanId,
+                firstRideFree: firstRideFreeApplies,
                 onChanged: (u) {
                   setState(() {
                     rentalUnits = u;
@@ -2426,7 +2433,10 @@ class ScooterPickCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pct = vehicle.batteryPercentage.clamp(0, 100) / 100;
+    final batteryPercentage = vehicle.batteryPercentage;
+    final pct = batteryPercentage == null
+        ? null
+        : batteryPercentage.clamp(0, 100) / 100;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -2496,7 +2506,8 @@ class ScooterPickCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      ClipRRect(
+                      if (pct != null)
+                        ClipRRect(
                         borderRadius: BorderRadius.circular(99),
                         child: LinearProgressIndicator(
                           value: pct,
@@ -2505,7 +2516,7 @@ class ScooterPickCard extends StatelessWidget {
                           color: pct > 0.4 ? Evuddy.ink : Evuddy.magenta,
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      if (pct != null) const SizedBox(height: 8),
                       Wrap(
                         alignment: WrapAlignment.spaceBetween,
                         crossAxisAlignment: WrapCrossAlignment.center,
@@ -2513,7 +2524,9 @@ class ScooterPickCard extends StatelessWidget {
                         runSpacing: 4,
                         children: [
                           Text(
-                            'Battery ${vehicle.batteryPercentage.round()}%',
+                            batteryPercentage == null
+                                ? 'Battery reading unavailable'
+                                : 'Battery ${batteryPercentage.round()}%',
                             style: GoogleFonts.plusJakartaSans(
                               fontWeight: FontWeight.w800,
                               color: Evuddy.greenDeep,

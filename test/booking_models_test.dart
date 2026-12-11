@@ -246,6 +246,20 @@ void main() {
     );
   });
 
+  test('missing scooter battery reading stays unknown instead of zero', () {
+    final vehicle = EvuddyVehicle.fromJson({
+      '_id': 'vehicle-1',
+      'vehicleId': 'EVU-LKO-001',
+      'registrationNumber': 'UP32EV0001',
+      'vehicleModel': 'EVUDDY Scooter',
+      'currentHub': 'EVU-LKO-VISHESH',
+      'vehicleStatus': 'Available',
+      'batteryPercentage': null,
+    });
+
+    expect(vehicle.batteryPercentage, isNull);
+  });
+
   test('rider lookup tries 10-digit and +91 forms', () {
     expect(EvuddyApi.riderPhoneKeys('9876543210'), [
       '9876543210',
@@ -321,16 +335,16 @@ void main() {
 
   test('catalog rates and Indian rupee format', () {
     expect(CatalogRates.hourly, 60);
-    expect(CatalogRates.daily, 250);
-    expect(CatalogRates.weekly, 1750);
-    expect(CatalogRates.monthly, 7500);
+    expect(CatalogRates.daily, 199);
+    expect(CatalogRates.weekly, 1393);
+    expect(CatalogRates.monthly, 5970);
     expect(CatalogRates.rtoDaily, 300);
     expect(CatalogRates.rtoMonths, 20);
     expect(CatalogRates.securityDeposit, 2500);
     expect(CatalogRates.inr(60), '₹60');
-    expect(CatalogRates.inr(250), '₹250');
-    expect(CatalogRates.inr(1750), '₹1,750');
-    expect(CatalogRates.inr(7500), '₹7,500');
+    expect(CatalogRates.inr(199), '₹199');
+    expect(CatalogRates.inr(1393), '₹1,393');
+    expect(CatalogRates.inr(5970), '₹5,970');
     expect(CatalogRates.lowSpeedMonthly(5), 15000);
     expect(CatalogRates.highSpeedMonthly(5), 18000);
     expect(FleetPartner.low.invest(5), 300000);
@@ -341,12 +355,14 @@ void main() {
     expect(CatalogRates.firstRideFare('Monthly', rentalPlanId: 'lite'), 5771);
     expect(CatalogRates.firstRideFare('Hourly', rentalPlanId: 'lite'), 60);
     expect(CatalogRates.amountForDuration('Hourly', units: 3), 180);
-    expect(CatalogRates.amountForDuration('Daily'), 250);
-    expect(CatalogRates.payableForDuration('Daily'), 2750);
+    expect(CatalogRates.amountForDuration('Daily'), 199);
+    expect(CatalogRates.amountForDuration('Weekly', rentalPlanId: 'plus'), 1610);
+    expect(CatalogRates.amountForDuration('Monthly', rentalPlanId: 'lite'), 5970);
+    expect(CatalogRates.payableForDuration('Daily'), 2699);
     expect(CatalogRates.payableForDuration('Rent To Own'), 2800);
-    expect(CatalogRates.gstInclusive(250).total, 250);
+    expect(CatalogRates.gstInclusive(199).total, 199);
     expect(CatalogRates.payload()['hourly'], 60);
-    expect(CatalogRates.payload()['daily'], 250);
+    expect(CatalogRates.payload()['daily'], 199);
     expect(
       RazorpayOrder.fromJson({
         'keyId': 'rzp',
