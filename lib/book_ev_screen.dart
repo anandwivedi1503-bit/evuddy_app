@@ -50,6 +50,7 @@ class _BookEvScreenState extends State<BookEvScreen>
       registrationDraft.chosenPlan = 'rental';
       registrationDraft.persist();
     }
+    unawaited(EvuddyApi.refreshRentalCatalog());
     _load();
     _refreshApproval();
     _detectNearestHub();

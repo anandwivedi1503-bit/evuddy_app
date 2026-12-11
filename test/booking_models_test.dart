@@ -356,8 +356,14 @@ void main() {
     expect(CatalogRates.firstRideFare('Hourly', rentalPlanId: 'lite'), 60);
     expect(CatalogRates.amountForDuration('Hourly', units: 3), 180);
     expect(CatalogRates.amountForDuration('Daily'), 199);
-    expect(CatalogRates.amountForDuration('Weekly', rentalPlanId: 'plus'), 1610);
-    expect(CatalogRates.amountForDuration('Monthly', rentalPlanId: 'lite'), 5970);
+    expect(
+      CatalogRates.amountForDuration('Weekly', rentalPlanId: 'plus'),
+      1610,
+    );
+    expect(
+      CatalogRates.amountForDuration('Monthly', rentalPlanId: 'lite'),
+      5970,
+    );
     expect(CatalogRates.payableForDuration('Daily'), 2699);
     expect(CatalogRates.payableForDuration('Rent To Own'), 2800);
     expect(CatalogRates.gstInclusive(199).total, 199);
@@ -390,6 +396,64 @@ void main() {
       }).amountPaise(1),
       100,
     );
+  });
+
+  test('runtime website catalogue updates app rental prices safely', () {
+    final fallback = {
+      'rates': {
+        'hourly': 60,
+        'daily': 199,
+        'weekly': 1393,
+        'monthly': 5970,
+        'rtoDaily': 300,
+        'rtoMonths': 20,
+        'securityDeposit': 2500,
+        'minimumSecurityDeposit': 1500,
+      },
+      'rentalPlans': CatalogRates.rentalTiers
+          .map(
+            (tier) => {
+              'id': tier.id,
+              'name': tier.name,
+              'rates': {
+                'Daily': tier.daily,
+                'Weekly': tier.weekly,
+                'Monthly': tier.monthly,
+              },
+              'includedBatterySwaps': tier.includedBatterySwaps,
+              'unlimitedBatterySwaps': tier.unlimitedBatterySwaps,
+              'batterySwapLabel': tier.swapLabel,
+              'serviceLabel': tier.serviceLabel,
+              'description': tier.description,
+            },
+          )
+          .toList(),
+    };
+    addTearDown(() => CatalogRates.applyRemote(fallback));
+
+    final runtime = jsonDecode(jsonEncode(fallback)) as Map<String, dynamic>;
+    runtime['rates']['hourly'] = 75;
+    runtime['rates']['rtoDaily'] = 320;
+    runtime['rentalPlans'][0]['name'] = 'EVUDDY Lite Updated';
+    runtime['rentalPlans'][0]['rates']['Daily'] = 205;
+    runtime['rentalPlans'][0]['rates']['Weekly'] = 1435;
+    runtime['rentalPlans'][0]['rates']['Monthly'] = 6150;
+
+    expect(CatalogRates.applyRemote(runtime), isTrue);
+    expect(CatalogRates.hourly, 75);
+    expect(CatalogRates.rtoDaily, 320);
+    expect(CatalogRates.rentalTier('lite')!.name, 'EVUDDY Lite Updated');
+    expect(CatalogRates.amountForDuration('Daily', rentalPlanId: 'lite'), 205);
+    expect(
+      CatalogRates.amountForDuration('Weekly', rentalPlanId: 'lite'),
+      1435,
+    );
+    expect(
+      CatalogRates.amountForDuration('Monthly', rentalPlanId: 'lite'),
+      6150,
+    );
+    expect(CatalogRates.applyRemote({'rates': {}, 'rentalPlans': []}), isFalse);
+    expect(CatalogRates.hourly, 75);
   });
 
   test('parses Razorpay create-order response', () {

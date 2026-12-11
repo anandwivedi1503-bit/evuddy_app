@@ -35,7 +35,7 @@ class FareOffer {
   final bool compact;
 }
 
-final fareOffers = <FareOffer>[
+List<FareOffer> get fareOffers => <FareOffer>[
   for (final tier in CatalogRates.rentalTiers)
     FareOffer(
       id: 'Daily',
@@ -74,17 +74,18 @@ class FareGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final offers = fareOffers;
     return Column(
       children: [
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: FareCard(offer: fareOffers[0], onTap: onPick),
+              child: FareCard(offer: offers[0], onTap: onPick),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: FareCard(offer: fareOffers[1], onTap: onPick),
+              child: FareCard(offer: offers[1], onTap: onPick),
             ),
           ],
         ),
@@ -93,11 +94,11 @@ class FareGrid extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: FareCard(offer: fareOffers[2], onTap: onPick),
+              child: FareCard(offer: offers[2], onTap: onPick),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: FareCard(offer: fareOffers[3], onTap: onPick),
+              child: FareCard(offer: offers[3], onTap: onPick),
             ),
           ],
         ),
@@ -105,11 +106,11 @@ class FareGrid extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: FareCard(offer: fareOffers[4], onTap: onPick),
+              child: FareCard(offer: offers[4], onTap: onPick),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: FareCard(offer: fareOffers[5], onTap: onPick),
+              child: FareCard(offer: offers[5], onTap: onPick),
             ),
           ],
         ),
@@ -178,26 +179,59 @@ class _TierFare extends StatelessWidget {
         height: 84,
         width: double.infinity,
         decoration: BoxDecoration(
-          color: const Color(0xFFF5F7F1),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color.lerp(accent, Colors.white, .88)!,
+              Color.lerp(accent, Colors.white, .97)!,
+            ],
+          ),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(19)),
         ),
         child: Stack(
           children: [
             Positioned(
-              right: 12,
-              top: 12,
+              right: 18,
+              top: 9,
               child: Icon(
                 Icons.electric_scooter_rounded,
-                color: accent.withValues(alpha: .18),
-                size: 42,
+                color: accent.withValues(alpha: .20),
+                size: 64,
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: Image.asset(
-                offer.asset,
-                fit: BoxFit.contain,
-                alignment: Alignment.centerLeft,
+            Positioned(
+              left: 12,
+              top: 12,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: .82),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  'EVUDDY  ·  ELECTRIC',
+                  style: GoogleFonts.plusJakartaSans(
+                    color: accent,
+                    fontSize: 8,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: .55,
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 12,
+              bottom: 10,
+              child: Text(
+                'A cleaner way across Lucknow',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.plusJakartaSans(
+                  color: Evuddy.ink.withValues(alpha: .70),
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ],

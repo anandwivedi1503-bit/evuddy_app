@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -32,6 +34,12 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     riderSessionTick.addListener(_onTick);
     _load();
+    unawaited(_refreshCatalog());
+  }
+
+  Future<void> _refreshCatalog() async {
+    await EvuddyApi.refreshRentalCatalog();
+    if (mounted) setState(() {});
   }
 
   void _onTick() {
