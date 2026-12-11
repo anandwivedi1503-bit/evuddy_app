@@ -1255,9 +1255,9 @@ class RentalTier {
 class CatalogRates {
   /// Compatibility rates used only when an older installed app sends no tier ID.
   static const hourly = 60;
-  static const daily = 250;
-  static const weekly = 1750;
-  static const monthly = 7500;
+  static const daily = 199;
+  static const weekly = 1393;
+  static const monthly = 5970;
   static const rtoDaily = 300;
   static const rtoMonths = 20;
   static const securityDeposit = 2500;
@@ -1799,7 +1799,7 @@ class EvuddyVehicle {
           '',
       vehicleModel: e['vehicleModel']?.toString() ?? 'Evuddy Electric Scooter',
       currentHub: e['currentHub']?.toString() ?? '',
-      batteryPercentage: _asDouble(e['batteryPercentage']) ?? 0,
+      batteryPercentage: _asDouble(e['batteryPercentage']),
       hourlyRate: _asDouble(e['hourlyRate']),
       dailyRate: _asDouble(e['dailyRate']),
       securityDeposit: _asDouble(e['securityDeposit']),
@@ -1818,7 +1818,7 @@ class EvuddyVehicle {
   final String registrationNumber;
   final String vehicleModel;
   final String currentHub;
-  final double batteryPercentage;
+  final double? batteryPercentage;
   final double? hourlyRate;
   final double? dailyRate;
   final double? securityDeposit;

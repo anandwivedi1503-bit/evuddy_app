@@ -33,7 +33,8 @@ class _BookEvScreenState extends State<BookEvScreen>
   bool refreshing = false;
   String? locationHint;
   String selectedDuration = registrationDraft.chosenDuration ?? 'Daily';
-  String selectedRentalPlanId = registrationDraft.rentalPlanId ?? 'lite';
+  String selectedRentalPlanId =
+      CatalogRates.rentalTier(registrationDraft.rentalPlanId)?.id ?? 'lite';
   Timer? _poll;
 
   bool get canBook => registrationDraft.canBook;

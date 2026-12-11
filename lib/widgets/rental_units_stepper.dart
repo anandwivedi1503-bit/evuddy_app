@@ -11,11 +11,15 @@ class RentalUnitsStepper extends StatelessWidget {
     super.key,
     required this.duration,
     required this.units,
+    required this.rentalPlanId,
+    this.firstRideFree = false,
     required this.onChanged,
   });
 
   final String duration;
   final int units;
+  final String rentalPlanId;
+  final bool firstRideFree;
   final ValueChanged<int> onChanged;
 
   @override
@@ -23,7 +27,17 @@ class RentalUnitsStepper extends StatelessWidget {
     final max = BookingEndSchedule.maxUnits(duration);
     final u = units.clamp(1, max);
     final label = BookingEndSchedule.unitLabel(duration);
-    final fare = CatalogRates.amountForDuration(duration, units: u);
+    final fare = firstRideFree
+        ? CatalogRates.firstRideFare(
+            duration,
+            units: u,
+            rentalPlanId: rentalPlanId,
+          )
+        : CatalogRates.amountForDuration(
+            duration,
+            units: u,
+            rentalPlanId: rentalPlanId,
+          );
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -84,7 +98,7 @@ class RentalUnitsStepper extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            'Fare auto-calculated · ${CatalogRates.inr(fare)} GST included',
+            'Estimated fare · ${CatalogRates.inr(fare)} GST included',
             style: GoogleFonts.plusJakartaSans(
               fontWeight: FontWeight.w700,
               color: Evuddy.greenDeep,

@@ -165,7 +165,9 @@ class _CommandCenterScreenState extends State<CommandCenterScreen>
         points.add({
           'lat': v.latitude,
           'lng': v.longitude,
-          'label': 'Scooter ${v.displayId} · ${v.batteryPercentage.round()}%',
+          'label': v.batteryPercentage == null
+              ? 'Scooter ${v.displayId} · battery reading unavailable'
+              : 'Scooter ${v.displayId} · ${v.batteryPercentage!.round()}%',
           'kind': 'vehicle',
         });
       }
