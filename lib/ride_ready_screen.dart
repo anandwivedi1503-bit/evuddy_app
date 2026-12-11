@@ -218,6 +218,11 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
     rtoEmergency = TextEditingController(text: d.rtoEmergencyPhone);
     rtoAddress = TextEditingController(text: d.rtoAddress);
     rtoOccupation = TextEditingController(text: d.rtoOccupation);
+    unawaited(
+      EvuddyApi.refreshRentalCatalog().then((_) {
+        if (mounted) setState(() {});
+      }),
+    );
     if (d.rentalUnits > 0) rentalUnits = d.rentalUnits;
     if (!widget.startNew &&
         booking != null &&
@@ -613,12 +618,15 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
           .toList();
       setState(() {
         final known = vehicles.map((vehicle) => vehicle.vehicleId).toSet();
-        vehicles = [
-          ...vehicles,
-          ...atHub.where((vehicle) => !known.contains(vehicle.vehicleId)),
-        ]..sort((a, b) => (b.batteryPercentage ?? -1).compareTo(
-          a.batteryPercentage ?? -1,
-        ));
+        vehicles =
+            [
+              ...vehicles,
+              ...atHub.where((vehicle) => !known.contains(vehicle.vehicleId)),
+            ]..sort(
+              (a, b) => (b.batteryPercentage ?? -1).compareTo(
+                a.batteryPercentage ?? -1,
+              ),
+            );
         bikeCursor = page.nextCursor;
         bikesHaveMore = page.hasMore;
         _loadedOlderBikes = true;
@@ -2508,14 +2516,14 @@ class ScooterPickCard extends StatelessWidget {
                       const SizedBox(height: 10),
                       if (pct != null)
                         ClipRRect(
-                        borderRadius: BorderRadius.circular(99),
-                        child: LinearProgressIndicator(
-                          value: pct,
-                          minHeight: 6,
-                          backgroundColor: Evuddy.line,
-                          color: pct > 0.4 ? Evuddy.ink : Evuddy.magenta,
+                          borderRadius: BorderRadius.circular(99),
+                          child: LinearProgressIndicator(
+                            value: pct,
+                            minHeight: 6,
+                            backgroundColor: Evuddy.line,
+                            color: pct > 0.4 ? Evuddy.ink : Evuddy.magenta,
+                          ),
                         ),
-                      ),
                       if (pct != null) const SizedBox(height: 8),
                       Wrap(
                         alignment: WrapAlignment.spaceBetween,

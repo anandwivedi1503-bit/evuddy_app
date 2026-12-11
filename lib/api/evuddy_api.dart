@@ -65,6 +65,64 @@ class EvuddyApi {
   /// Public Razorpay key from create-order — same `keyId` Book EV keeps in the page.
   static const _keyPref = 'evuddy_rzp_key_v1';
   static String? _rzpKey;
+  static bool _catalogCacheLoaded = false;
+  static DateTime? _catalogFetchedAt;
+  static DateTime? _catalogAttemptAt;
+
+  /// Load the public booking catalogue at runtime so price/plan changes from
+  /// the shared server can reach installed apps without a store rebuild.
+  static Future<bool> refreshRentalCatalog({bool force = false}) async {
+    if (!_catalogCacheLoaded) {
+      _catalogCacheLoaded = true;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final cached = prefs.getString('evuddy_rental_catalog_v1');
+        if (cached != null && cached.isNotEmpty) {
+          final decoded = jsonDecode(cached);
+          if (decoded is Map) {
+            CatalogRates.applyRemote(Map<String, dynamic>.from(decoded));
+          }
+        }
+      } catch (_) {}
+    }
+
+    final lastFetch = _catalogFetchedAt;
+    if (!force &&
+        lastFetch != null &&
+        DateTime.now().difference(lastFetch) < const Duration(minutes: 10)) {
+      return false;
+    }
+    final lastAttempt = _catalogAttemptAt;
+    if (!force &&
+        lastAttempt != null &&
+        DateTime.now().difference(lastAttempt) < const Duration(seconds: 30)) {
+      return false;
+    }
+    _catalogAttemptAt = DateTime.now();
+    try {
+      final response = await _get(
+        _u('/api/home-catalog'),
+        timeout: const Duration(seconds: 8),
+      );
+      final json = _json(response);
+      final data = json['data'];
+      if (response.statusCode != 200 ||
+          json['success'] != true ||
+          data is! Map) {
+        return false;
+      }
+      final catalog = Map<String, dynamic>.from(data);
+      if (!CatalogRates.applyRemote(catalog)) return false;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('evuddy_rental_catalog_v1', jsonEncode(catalog));
+      } catch (_) {}
+      _catalogFetchedAt = DateTime.now();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 
   static Future<void> _rememberRzpKey(String key) async {
     if (!key.startsWith('rzp_')) return;
@@ -1254,14 +1312,22 @@ class RentalTier {
 /// Rider catalogue. Tier prices and benefits mirror the booking API.
 class CatalogRates {
   /// Compatibility rates used only when an older installed app sends no tier ID.
-  static const hourly = 60;
-  static const daily = 199;
-  static const weekly = 1393;
-  static const monthly = 5970;
-  static const rtoDaily = 300;
-  static const rtoMonths = 20;
-  static const securityDeposit = 2500;
-  static const minimumSecurityDeposit = 1500;
+  static int _hourly = 60;
+  static int _daily = 199;
+  static int _weekly = 1393;
+  static int _monthly = 5970;
+  static int _rtoDaily = 300;
+  static int _rtoMonths = 20;
+  static int _securityDeposit = 2500;
+  static int get hourly => _hourly;
+  static int get daily => _daily;
+  static int get weekly => _weekly;
+  static int get monthly => _monthly;
+  static int get rtoDaily => _rtoDaily;
+  static int get rtoMonths => _rtoMonths;
+  static int get securityDeposit => _securityDeposit;
+  static int _minimumSecurityDeposit = 1500;
+  static int get minimumSecurityDeposit => _minimumSecurityDeposit;
   static const standardSecurityDeposits = <double>[2500];
 
   static double configuredSecurityDeposit(num? value) {
@@ -1280,7 +1346,7 @@ class CatalogRates {
   static const lowSpeedMonthlyForFive = 15000;
   static const highSpeedMonthlyForFive = 18000;
 
-  static const rentalTiers = <RentalTier>[
+  static List<RentalTier> _rentalTiers = <RentalTier>[
     RentalTier(
       id: 'lite',
       name: 'EVUDDY Lite',
@@ -1325,6 +1391,83 @@ class CatalogRates {
       description: 'Lower rental price; swaps are billed separately.',
     ),
   ];
+
+  static List<RentalTier> get rentalTiers => List.unmodifiable(_rentalTiers);
+
+  static int _catalogInt(Object? value, int fallback) {
+    final parsed = value is num ? value.toInt() : int.tryParse('$value');
+    return parsed != null && parsed > 0 ? parsed : fallback;
+  }
+
+  /// Applies a validated public catalogue response. A partial/malformed plan
+  /// list is ignored so an old app keeps its last known-good fallback.
+  static bool applyRemote(Map<String, dynamic> catalog) {
+    final rates = catalog['rates'];
+    if (rates is! Map) return false;
+    final remotePlans = catalog['rentalPlans'];
+    if (remotePlans is! List) return false;
+
+    final parsedById = <String, RentalTier>{};
+    for (final item in remotePlans) {
+      if (item is! Map) continue;
+      final row = Map<String, dynamic>.from(item);
+      final id = '${row['id'] ?? ''}'.trim().toLowerCase();
+      RentalTier? base;
+      for (final tier in _rentalTiers) {
+        if (tier.id == id) {
+          base = tier;
+          break;
+        }
+      }
+      final rawRates = row['rates'];
+      if (base == null || rawRates is! Map) continue;
+      final planRates = Map<String, dynamic>.from(rawRates);
+      final dailyRate = _catalogInt(planRates['Daily'], base.daily);
+      final weeklyRate = _catalogInt(planRates['Weekly'], base.weekly);
+      final monthlyRate = _catalogInt(planRates['Monthly'], base.monthly);
+      parsedById[id] = RentalTier(
+        id: id,
+        name: '${row['name'] ?? base.name}',
+        daily: dailyRate,
+        weekly: weeklyRate,
+        monthly: monthlyRate,
+        includedBatterySwaps: _catalogInt(
+          row['includedBatterySwaps'],
+          base.includedBatterySwaps,
+        ),
+        unlimitedBatterySwaps:
+            row['unlimitedBatterySwaps'] == true || base.unlimitedBatterySwaps,
+        swapLabel: '${row['batterySwapLabel'] ?? base.swapLabel}',
+        serviceLabel: '${row['serviceLabel'] ?? base.serviceLabel}',
+        description: '${row['description'] ?? base.description}',
+      );
+    }
+    const requiredIds = ['lite', 'plus', 'pro', 'prime'];
+    if (requiredIds.any((id) => !parsedById.containsKey(id))) return false;
+
+    final numericRates = Map<String, dynamic>.from(rates);
+    _hourly = _catalogInt(numericRates['hourly'], _hourly);
+    _daily = _catalogInt(numericRates['daily'], _daily);
+    _weekly = _catalogInt(numericRates['weekly'], _weekly);
+    _monthly = _catalogInt(numericRates['monthly'], _monthly);
+    _rtoDaily = _catalogInt(numericRates['rtoDaily'], _rtoDaily);
+    _rtoMonths = _catalogInt(numericRates['rtoMonths'], _rtoMonths);
+    _securityDeposit = _catalogInt(
+      numericRates['securityDeposit'],
+      _securityDeposit,
+    );
+    _minimumSecurityDeposit = _catalogInt(
+      numericRates['minimumSecurityDeposit'],
+      _minimumSecurityDeposit,
+    );
+    _rentalTiers = requiredIds.map((id) => parsedById[id]!).toList();
+    // Lite is the backward-compatible base tier when an older booking call
+    // omits a plan ID.
+    _daily = parsedById['lite']!.daily;
+    _weekly = parsedById['lite']!.weekly;
+    _monthly = parsedById['lite']!.monthly;
+    return true;
+  }
 
   static RentalTier? rentalTier(String? id) {
     for (final tier in rentalTiers) {
