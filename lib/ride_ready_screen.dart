@@ -1068,12 +1068,47 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => busy = false);
       if (registrationDraft.isAuthError(e)) {
+        setState(() => busy = false);
         _askReauth();
         return;
       }
       final text = userFacingError(e);
+      final normalized = text.toLowerCase();
+      final reserveExpired =
+          normalized.contains('hold expired') ||
+          normalized.contains('booking timed out without payment');
+      if (reserveExpired) {
+        const message =
+            'Your 4-minute scooter hold expired and the scooter was released. Choose an available scooter to start again.';
+        registrationDraft.applyActiveBooking(null);
+        await registrationDraft.persist();
+        await TripCountdownStore.instance.clear();
+        _bookingRequestId = null;
+        if (mounted) {
+          setState(() {
+            busy = false;
+            booking = null;
+            selected = null;
+            wizard = 2;
+            note = null;
+            error = message;
+          });
+        }
+        await _load(silent: true);
+        if (!mounted) return;
+        registrationDraft.applyActiveBooking(null);
+        await registrationDraft.persist();
+        setState(() {
+          booking = null;
+          wizard = 2;
+          busy = false;
+          note = null;
+          error = message;
+        });
+        return;
+      }
+      setState(() => busy = false);
       setState(() => error = text);
       await _payAlert('Payment issue', text);
     }
