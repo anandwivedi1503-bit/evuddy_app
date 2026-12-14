@@ -428,6 +428,7 @@ void main() {
             },
           )
           .toList(),
+      'features': {'showRentToOwnPromo': true},
     };
     addTearDown(() => CatalogRates.applyRemote(fallback));
 
@@ -438,11 +439,13 @@ void main() {
     runtime['rentalPlans'][0]['rates']['Daily'] = 205;
     runtime['rentalPlans'][0]['rates']['Weekly'] = 1435;
     runtime['rentalPlans'][0]['rates']['Monthly'] = 6150;
+    runtime['features']['showRentToOwnPromo'] = false;
 
     expect(CatalogRates.applyRemote(runtime), isTrue);
     expect(CatalogRates.hourly, 75);
     expect(CatalogRates.rtoDaily, 320);
     expect(CatalogRates.rentalTier('lite')!.name, 'EVUDDY Lite Updated');
+    expect(CatalogRates.showRentToOwnPromo, isFalse);
     expect(CatalogRates.amountForDuration('Daily', rentalPlanId: 'lite'), 205);
     expect(
       CatalogRates.amountForDuration('Weekly', rentalPlanId: 'lite'),

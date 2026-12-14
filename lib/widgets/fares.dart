@@ -57,15 +57,16 @@ List<FareOffer> get fareOffers => <FareOffer>[
     hint: 'Hourly plan is unchanged',
     compact: true,
   ),
-  FareOffer(
-    id: 'Rent To Own',
-    label: 'Rent to Own',
-    price: CatalogRates.inr(CatalogRates.rtoDaily),
-    unit: 'per day',
-    hint: '${CatalogRates.rtoMonths} months · refundable deposit at checkout',
-    plan: 'rto',
-    compact: true,
-  ),
+  if (CatalogRates.showRentToOwnPromo)
+    FareOffer(
+      id: 'Rent To Own',
+      label: 'Rent to Own',
+      price: CatalogRates.inr(CatalogRates.rtoDaily),
+      unit: 'per day',
+      hint: '${CatalogRates.rtoMonths} months · refundable deposit at checkout',
+      plan: 'rto',
+      compact: true,
+    ),
 ];
 
 class FareGrid extends StatelessWidget {
@@ -77,43 +78,21 @@ class FareGrid extends StatelessWidget {
     final offers = fareOffers;
     return Column(
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: FareCard(offer: offers[0], onTap: onPick),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: FareCard(offer: offers[1], onTap: onPick),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: FareCard(offer: offers[2], onTap: onPick),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: FareCard(offer: offers[3], onTap: onPick),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: FareCard(offer: offers[4], onTap: onPick),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: FareCard(offer: offers[5], onTap: onPick),
-            ),
-          ],
-        ),
+        for (var index = 0; index < offers.length; index += 2) ...[
+          if (index > 0) const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: FareCard(offer: offers[index], onTap: onPick)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: index + 1 < offers.length
+                    ? FareCard(offer: offers[index + 1], onTap: onPick)
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }
