@@ -1330,6 +1330,8 @@ class CatalogRates {
   static int get securityDeposit => _securityDeposit;
   static int _minimumSecurityDeposit = 1500;
   static int get minimumSecurityDeposit => _minimumSecurityDeposit;
+  static bool _showRentToOwnPromo = true;
+  static bool get showRentToOwnPromo => _showRentToOwnPromo;
   static const standardSecurityDeposits = <double>[2500];
 
   static double configuredSecurityDeposit(num? value) {
@@ -1462,6 +1464,10 @@ class CatalogRates {
       numericRates['minimumSecurityDeposit'],
       _minimumSecurityDeposit,
     );
+    final features = catalog['features'];
+    if (features is Map && features['showRentToOwnPromo'] is bool) {
+      _showRentToOwnPromo = features['showRentToOwnPromo'] as bool;
+    }
     _rentalTiers = requiredIds.map((id) => parsedById[id]!).toList();
     // Lite is the backward-compatible base tier when an older booking call
     // omits a plan ID.
