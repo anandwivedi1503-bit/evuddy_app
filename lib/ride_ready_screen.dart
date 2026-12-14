@@ -1068,12 +1068,47 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => busy = false);
       if (registrationDraft.isAuthError(e)) {
+        setState(() => busy = false);
         _askReauth();
         return;
       }
       final text = userFacingError(e);
+      final normalized = text.toLowerCase();
+      final reserveExpired =
+          normalized.contains('hold expired') ||
+          normalized.contains('booking timed out without payment');
+      if (reserveExpired) {
+        const message =
+            'Your 4-minute scooter hold expired and the scooter was released. Choose an available scooter to start again.';
+        registrationDraft.applyActiveBooking(null);
+        await registrationDraft.persist();
+        await TripCountdownStore.instance.clear();
+        _bookingRequestId = null;
+        if (mounted) {
+          setState(() {
+            busy = false;
+            booking = null;
+            selected = null;
+            wizard = 2;
+            note = null;
+            error = message;
+          });
+        }
+        await _load(silent: true);
+        if (!mounted) return;
+        registrationDraft.applyActiveBooking(null);
+        await registrationDraft.persist();
+        setState(() {
+          booking = null;
+          wizard = 2;
+          busy = false;
+          note = null;
+          error = message;
+        });
+        return;
+      }
+      setState(() => busy = false);
       setState(() => error = text);
       await _payAlert('Payment issue', text);
     }
@@ -1280,6 +1315,31 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
     return true;
   }
 
+  Future<bool> _confirmRideCustody() async {
+    return await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Confirm scooter custody'),
+            content: const Text(
+              'Confirm that you are the registered rider taking this scooter, '
+              'and that you will not hand it to another person during this ride.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: const Text('Confirm and start'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
   Future<void> _ride(bool start) async {
     String? activeRideToken;
     final current = booking;
@@ -1315,6 +1375,8 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
       try {
         final accepted = await _reviewUpdatedRideConsents();
         if (!accepted) return;
+        final custodyConfirmed = await _confirmRideCustody();
+        if (!custodyConfirmed) return;
 
         final locationReady = await RiderSafetyTracker.instance
             .ensurePermission();
@@ -1353,6 +1415,7 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
           idToken: token,
           start: start,
           bookingId: booking?.bookingId,
+          riderCustodyConfirmed: start,
         ),
       );
       if (ended == null) {

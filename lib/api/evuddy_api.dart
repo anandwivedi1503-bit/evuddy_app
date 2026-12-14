@@ -1238,6 +1238,7 @@ class EvuddyApi {
     required String idToken,
     required bool start,
     String? bookingId,
+    bool riderCustodyConfirmed = false,
   }) async {
     final r = await _post(
       _u(start ? '/api/rides/rider-start' : '/api/rides/rider-end'),
@@ -1245,6 +1246,7 @@ class EvuddyApi {
       body: jsonEncode({
         'firebaseIdToken': idToken,
         if (bookingId != null && bookingId.isNotEmpty) 'bookingId': bookingId,
+        if (start) 'riderCustodyConfirmed': riderCustodyConfirmed,
       }),
       timeout: const Duration(seconds: 15),
     );
