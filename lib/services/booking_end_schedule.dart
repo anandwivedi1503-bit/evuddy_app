@@ -9,7 +9,7 @@ class BookingEndSchedule {
       case 'Hourly':
         return 72;
       case 'Daily':
-        return 14;
+        return 30;
       case 'Weekly':
         return 4;
       case 'Monthly':
