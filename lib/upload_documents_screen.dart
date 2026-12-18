@@ -186,6 +186,8 @@ class _UploadDocumentsScreenState extends State<UploadDocumentsScreen> {
         'instagramId': d.instagramId,
         'facebookId': d.facebookId,
         'comingThrough': d.comingThrough,
+        if (d.referralCode.trim().isNotEmpty)
+          'referralCode': d.referralCode.trim().toUpperCase(),
         'pickupCityAck': d.pickupCityAck,
         'riderAgreementAccepted': true,
         'activeRideLocationConsentAccepted': true,
@@ -299,6 +301,22 @@ class _UploadDocumentsScreenState extends State<UploadDocumentsScreen> {
           icon: Icons.person_outline_rounded,
           selected: d.profilePhoto,
           onTap: () => _pick((p) => d.profilePhotoPath = p),
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          initialValue: d.referralCode,
+          textCapitalization: TextCapitalization.characters,
+          maxLength: 16,
+          decoration: const InputDecoration(
+            labelText: 'Rider referral code (optional)',
+            hintText: 'Enter the code shared by an EVUDDY rider',
+            helperText: 'Referral rewards require approved KYC and seven paid ride days.',
+            border: OutlineInputBorder(),
+          ),
+          onChanged: (value) {
+            d.referralCode = value.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+            unawaited(d.persist());
+          },
         ),
         const SizedBox(height: 8),
         Card(
