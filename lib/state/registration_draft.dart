@@ -20,6 +20,7 @@ class RegistrationDraft {
   String fullName = '';
   String email = '';
   String comingThrough = 'Direct / Evuddy';
+  String referralCode = '';
   bool riderAgreementAccepted = false;
   bool activeRideLocationConsentAccepted = false;
   String riderAgreementVersion = '';
@@ -132,6 +133,7 @@ class RegistrationDraft {
     fullName = '';
     email = '';
     comingThrough = 'Direct / Evuddy';
+    referralCode = '';
     riderAgreementAccepted = false;
     activeRideLocationConsentAccepted = false;
     riderAgreementVersion = '';
@@ -408,6 +410,7 @@ class RegistrationDraft {
       instagramId = m['instagramId']?.toString() ?? instagramId;
       facebookId = m['facebookId']?.toString() ?? facebookId;
       comingThrough = m['comingThrough']?.toString() ?? comingThrough;
+      referralCode = m['referralCode']?.toString() ?? referralCode;
       riderAgreementAccepted = m['riderAgreementAccepted'] == true;
       activeRideLocationConsentAccepted =
           m['activeRideLocationConsentAccepted'] == true;
@@ -483,6 +486,7 @@ class RegistrationDraft {
           'instagramId': instagramId,
           'facebookId': facebookId,
           'comingThrough': comingThrough,
+          'referralCode': referralCode,
           'riderAgreementAccepted': riderAgreementAccepted,
           'activeRideLocationConsentAccepted':
               activeRideLocationConsentAccepted,

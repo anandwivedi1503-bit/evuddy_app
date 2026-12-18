@@ -7,6 +7,7 @@ import 'confirm_mobile_screen.dart';
 import 'deposit_wallet_screen.dart';
 import 'profile_edit_screen.dart';
 import 'rider_profile_screen.dart';
+import 'rider_referral_screen.dart';
 import 'security_alerts_screen.dart';
 import 'fleet_calculator_screen.dart';
 import 'helpdesk.dart';
@@ -294,6 +295,34 @@ class _AccountScreenState extends State<AccountScreen> {
           ),
         ),
         const SizedBox(height: 14),
+        if (d.phoneVerified)
+          GestureDetector(
+            onTap: () => Navigator.push(
+              context,
+              evuddyRoute(const RiderReferralScreen()),
+            ),
+            child: SurfaceCard(
+              child: Row(
+                children: [
+                  const Icon(Icons.card_giftcard_rounded, color: Evuddy.greenDeep),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('RIDER REFERRALS', style: Theme.of(context).textTheme.labelSmall),
+                        const SizedBox(height: 4),
+                        Text('Invite a rider · earn rental days', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800)),
+                        Text('See your code, referral progress and reward history.', style: GoogleFonts.plusJakartaSans(color: Evuddy.muted, fontSize: 12)),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right_rounded, color: Evuddy.muted),
+                ],
+              ),
+            ),
+          ),
+        if (d.phoneVerified) const SizedBox(height: 14),
         GestureDetector(
           onTap: d.phoneVerified
               ? () => Navigator.push(context, evuddyRoute(const SecurityAlertsScreen()))

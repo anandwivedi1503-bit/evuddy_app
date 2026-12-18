@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../services/booking_end_schedule.dart';
 
 /// Live seasonal skin from GET /api/festive-today. Absent on ordinary days.
 class BrandCampaign {
@@ -416,6 +417,144 @@ class EvuddyApi {
     );
   }
 
+  static Future<List<BatteryEvidenceRecord>> batteryEvidence({
+    required String idToken,
+    required String bookingId,
+    required String stage,
+  }) async {
+    final response = await _get(
+      _u('/api/battery-evidence', {'bookingId': bookingId, 'stage': stage}),
+      headers: {'Authorization': 'Bearer $idToken', ..._clientHeaders},
+      timeout: const Duration(seconds: 20),
+    );
+    final json = _json(response);
+    if (response.statusCode < 200 ||
+        response.statusCode >= 300 ||
+        json['success'] != true) {
+      throw ApiException(_message(json, 'Unable to load battery evidence.'));
+    }
+    final rows = json['data'];
+    if (rows is! List) return const [];
+    return rows
+        .whereType<Map>()
+        .map(BatteryEvidenceRecord.fromJson)
+        .toList(growable: false);
+  }
+
+  static Future<BatteryEvidenceRecord> submitBatteryEvidence({
+    required String idToken,
+    required String bookingId,
+    required String stage,
+    required File batteryPhoto,
+    required File meterPhoto,
+    required double batteryPercentage,
+    required double odometerKm,
+    String batteryId = '',
+  }) async {
+    final request = http.MultipartRequest('POST', _u('/api/battery-evidence'))
+      ..headers.addAll({'Authorization': 'Bearer $idToken', ..._clientHeaders})
+      ..fields.addAll({
+        'bookingId': bookingId,
+        'stage': stage,
+        'batteryPercentage': batteryPercentage.toString(),
+        'odometerKm': odometerKm.toString(),
+        'batteryId': batteryId.trim(),
+      })
+      ..files.addAll([
+        await _batteryPhotoPart('batteryPhoto', batteryPhoto),
+        await _batteryPhotoPart('meterPhoto', meterPhoto),
+      ]);
+    final response = await _sendBatteryMultipart(request);
+    final json = _json(response);
+    if (response.statusCode < 200 ||
+        response.statusCode >= 300 ||
+        json['success'] != true ||
+        json['data'] is! Map) {
+      throw ApiException(_message(json, 'Unable to save battery photos.'));
+    }
+    return BatteryEvidenceRecord.fromJson(json['data'] as Map);
+  }
+
+  static Future<BatterySwapSubmission> submitRiderBatterySwap({
+    required String idToken,
+    required String bookingId,
+    required String swapId,
+    required String batteryOutId,
+    required String batteryInId,
+    required double batteryOutPercentage,
+    required double batteryInPercentage,
+    required double odometerKm,
+    required File batteryOutPhoto,
+    required File batteryInPhoto,
+    required File meterPhoto,
+    String stationName = '',
+  }) async {
+    final request =
+        http.MultipartRequest('POST', _u('/api/rider/battery-swaps'))
+          ..headers.addAll({
+            'Authorization': 'Bearer $idToken',
+            ..._clientHeaders,
+          })
+          ..fields.addAll({
+            'bookingId': bookingId,
+            'swapId': swapId,
+            'batteryOutId': batteryOutId.trim(),
+            'batteryInId': batteryInId.trim(),
+            'batteryOutPercentage': batteryOutPercentage.toString(),
+            'batteryInPercentage': batteryInPercentage.toString(),
+            'odometerKm': odometerKm.toString(),
+            'stationName': stationName.trim(),
+          })
+          ..files.addAll([
+            await _batteryPhotoPart('batteryOutPhoto', batteryOutPhoto),
+            await _batteryPhotoPart('batteryInPhoto', batteryInPhoto),
+            await _batteryPhotoPart('meterPhoto', meterPhoto),
+          ]);
+    final response = await _sendBatteryMultipart(request);
+    final json = _json(response);
+    if (response.statusCode < 200 ||
+        response.statusCode >= 300 ||
+        json['success'] != true) {
+      throw ApiException(_message(json, 'Unable to save this battery swap.'));
+    }
+    final usage = json['usage'];
+    final used = usage is Map ? (_asDouble(usage['used']) ?? 0).round() : 0;
+    return BatterySwapSubmission(
+      used: used,
+      message: json['message']?.toString() ?? 'Swap photos saved for review.',
+    );
+  }
+
+  static Future<http.Response> _sendBatteryMultipart(
+    http.MultipartRequest request,
+  ) async {
+    try {
+      final streamed = await request.send().timeout(
+        const Duration(seconds: 60),
+      );
+      return await http.Response.fromStream(streamed);
+    } catch (error) {
+      throw ApiException(
+        'Upload did not finish. Check your connection and retry. $error',
+      );
+    }
+  }
+
+  static Future<http.MultipartFile> _batteryPhotoPart(String field, File file) {
+    final extension = file.path.split('.').last.toLowerCase();
+    final subtype = switch (extension) {
+      'png' => 'png',
+      'webp' => 'webp',
+      'heic' || 'heif' => 'heic',
+      _ => 'jpeg',
+    };
+    return http.MultipartFile.fromPath(
+      field,
+      file.path,
+      contentType: MediaType('image', subtype),
+    );
+  }
+
   static Future<RegisterResult> createRider(Map<String, dynamic> body) async {
     final token = body['firebaseIdToken']?.toString();
     final r = await _post(
@@ -538,7 +677,7 @@ class EvuddyApi {
 
   static const _clientHeaders = {
     'x-evuddy-client': 'app',
-    'x-evuddy-client-capabilities': 'pickupCityAck,firstPaymentHalfRental',
+    'x-evuddy-client-capabilities': 'pickupCityAck,firstPaymentHalfRental,batteryEvidence,rentalPostpaid',
   };
 
   static Map<String, String> _auth(String idToken) => {
@@ -572,7 +711,17 @@ class EvuddyApi {
 
   static Future<RiderBooking?> myBooking(String idToken) async {
     final mine = await fetchMine(idToken);
-    return mine.active;
+    return mine.active ?? (mine.lastCompleted?.isPeriodicRental == true &&
+        (mine.lastCompleted?.pendingAmount ?? 0) > 0.009 ? mine.lastCompleted : null);
+  }
+
+  static Future<void> confirmRentalPeriod(String idToken) async {
+    final response = await _post(_u('/api/rider/rental-continue'),
+      headers: _auth(idToken), body: jsonEncode({}), timeout: const Duration(seconds: 20));
+    final data = _json(response);
+    if (response.statusCode < 200 || response.statusCode >= 300 || data['success'] != true) {
+      throw ApiException(_message(data, 'Unable to confirm the next rental period.'));
+    }
   }
 
   static Future<List<RideReview>> myReviews(
@@ -593,6 +742,20 @@ class EvuddyApi {
     final data = j['data'];
     if (j['success'] != true || data is! List) return [];
     return data.whereType<Map>().map(RideReview.fromJson).toList();
+  }
+
+  static Future<Map<String, dynamic>> myReferrals(String idToken) async {
+    final response = await _get(
+      _u('/api/referrals'),
+      headers: _auth(idToken),
+      timeout: const Duration(seconds: 18),
+    );
+    final json = _json(response);
+    final data = json['data'];
+    if (response.statusCode != 200 || json['success'] != true || data is! Map) {
+      throw ApiException(_message(json, 'Could not load referral rewards.'));
+    }
+    return Map<String, dynamic>.from(data);
   }
 
   /// Same as evuddy.com Book EV before reserve — frees an abandoned unpaid hold.
@@ -618,6 +781,7 @@ class EvuddyApi {
     required String city,
     required String rentalMode,
     String? rentalPlanId,
+    String rentalPaymentMode = 'UPFRONT',
     double? securityDeposit,
     String? duration,
     int rentalUnits = 1,
@@ -645,6 +809,7 @@ class EvuddyApi {
       'city': city,
       'pickupCity': city,
       'rentalMode': rentalMode,
+      'rentalPaymentMode': rentalPaymentMode,
       if (rentalPlanId != null && rentalPlanId.isNotEmpty)
         'rentalPlanId': rentalPlanId,
       if (securityDeposit != null && securityDeposit > 0)
@@ -1107,7 +1272,7 @@ class EvuddyApi {
     required double longitude,
     double? accuracyMeters,
   }) async {
-    await _post(
+    final response = await _post(
       _u('/api/rider/location'),
       headers: _auth(idToken),
       body: jsonEncode({
@@ -1123,6 +1288,14 @@ class EvuddyApi {
       timeout: const Duration(seconds: 12),
       attempts: 1,
     );
+    final json = _json(response);
+    if (response.statusCode < 200 ||
+        response.statusCode >= 300 ||
+        json['success'] != true) {
+      throw ApiException(
+        _message(json, 'EVUDDY could not save this ride location.'),
+      );
+    }
   }
 
   static Future<void> acceptRiderConsents({required String idToken}) async {
@@ -2071,6 +2244,10 @@ class RiderBooking {
     this.rentalMode = '',
     this.rentalPlanId = '',
     this.rentalPlanName = '',
+    this.rentalPaymentMode = 'UPFRONT',
+    this.scheduledDue,
+    this.nextRentalDueAt = '',
+    this.rentalContinuationRequired = false,
     this.paymentStatus = '',
     this.paymentMode = '',
     this.rideStatus = '',
@@ -2104,6 +2281,11 @@ class RiderBooking {
     this.rentalEndDate,
     this.rentalHours = 1,
     this.firstRideFree = false,
+    this.referralRewardDaysApplied = 0,
+    this.referralRentalDiscountAmount = 0,
+    this.batterySwapsIncluded = 0,
+    this.batterySwapsUsed = 0,
+    this.batterySwapsUnlimited = false,
   });
 
   factory RiderBooking.fromJson(Map e) {
@@ -2200,6 +2382,10 @@ class RiderBooking {
       rentalMode: m['rentalMode']?.toString() ?? '',
       rentalPlanId: m['rentalPlanId']?.toString() ?? '',
       rentalPlanName: m['rentalPlanName']?.toString() ?? '',
+      rentalPaymentMode: (m['rentalPaymentMode'] ?? e['rentalPaymentMode'])?.toString() ?? 'UPFRONT',
+      scheduledDue: m['rentalPayment'] is Map ? _asDouble((m['rentalPayment'] as Map)['dueNow']) : null,
+      nextRentalDueAt: m['rentalPayment'] is Map ? ((m['rentalPayment'] as Map)['nextDueAt']?.toString() ?? '') : '',
+      rentalContinuationRequired: m['rentalPayment'] is Map && (m['rentalPayment'] as Map)['continuationRequired'] == true,
       paymentStatus:
           (m['paymentStatus'] ?? e['paymentStatus'])?.toString() ?? '',
       paymentMode:
@@ -2217,7 +2403,7 @@ class RiderBooking {
       gstAmount: gstAmount,
       rentalUnits: (_asDouble(m['rentalUnits'] ?? e['rentalUnits']) ?? 1)
           .round()
-          .clamp(1, 14)
+          .clamp(1, BookingEndSchedule.maxUnits((m['rentalMode'] ?? e['rentalMode'])?.toString() ?? 'Daily'))
           .toInt(),
       serverPickupPaymentTopUp: _asDouble(
         m['pickupPaymentTopUp'] ?? e['pickupPaymentTopUp'],
@@ -2271,6 +2457,24 @@ class RiderBooking {
           .clamp(1, 72)
           .toInt(),
       firstRideFree: m['firstRideFree'] == true || e['firstRideFree'] == true,
+      referralRewardDaysApplied:
+          _asDouble(m['referralRewardDaysApplied'] ?? e['referralRewardDaysApplied']) ?? 0,
+      referralRentalDiscountAmount:
+          _asDouble(m['referralRentalDiscountAmount'] ?? e['referralRentalDiscountAmount']) ?? 0,
+      batterySwapsIncluded:
+          (_asDouble(m['batterySwapsIncluded'] ?? e['batterySwapsIncluded']) ??
+                  0)
+              .floor()
+              .clamp(0, 10000)
+              .toInt(),
+      batterySwapsUsed:
+          (_asDouble(m['batterySwapsUsed'] ?? e['batterySwapsUsed']) ?? 0)
+              .floor()
+              .clamp(0, 10000)
+              .toInt(),
+      batterySwapsUnlimited:
+          m['batterySwapsUnlimited'] == true ||
+          e['batterySwapsUnlimited'] == true,
     );
   }
 
@@ -2296,6 +2500,10 @@ class RiderBooking {
   final String rentalMode;
   final String rentalPlanId;
   final String rentalPlanName;
+  final String rentalPaymentMode;
+  final double? scheduledDue;
+  final String nextRentalDueAt;
+  final bool rentalContinuationRequired;
   final String paymentStatus;
   final String paymentMode;
   final String rideStatus;
@@ -2329,6 +2537,11 @@ class RiderBooking {
   final DateTime? rentalEndDate;
   final int rentalHours;
   final bool firstRideFree;
+  final double referralRewardDaysApplied;
+  final double referralRentalDiscountAmount;
+  final int batterySwapsIncluded;
+  final int batterySwapsUsed;
+  final bool batterySwapsUnlimited;
 
   bool get isOpenRide {
     if (mongoId.isEmpty || bookingId.isEmpty || vehicleId.isEmpty) return false;
@@ -2455,7 +2668,9 @@ class RiderBooking {
   bool get isRemainingPayment => pickupPaymentMet;
 
   /// Lock the final balance after the pickup payment threshold is met.
-  bool get remainingPayLocked => isRentToOwn || isRemainingPayment;
+  bool get isDeferredRental => const {'DAILY', 'PERIOD_END', 'TERM_END'}.contains(rentalPaymentMode);
+  bool get isPeriodicRental => const {'DAILY', 'PERIOD_END'}.contains(rentalPaymentMode);
+  bool get remainingPayLocked => isRentToOwn || (!isDeferredRental && isRemainingPayment);
 
   /// A regular ride must be paid in full before pickup; first-ride-free needs its deposit.
   double get suggestedPayRupees {
@@ -2500,12 +2715,41 @@ class RiderBooking {
     return m.contains('own') || m.contains('rto');
   }
 
+  RentalTier? get batteryRentalTier {
+    final byId = CatalogRates.rentalTier(rentalPlanId);
+    if (byId != null) return byId;
+    for (final tier in CatalogRates.rentalTiers) {
+      if (tier.name.toLowerCase() == rentalPlanName.toLowerCase()) {
+        return tier;
+      }
+    }
+    return null;
+  }
+
+  int get batterySwapAllowance => batterySwapsIncluded > 0
+      ? batterySwapsIncluded
+      : (batteryRentalTier?.includedBatterySwaps ?? 0);
+
+  bool get hasUnlimitedBatterySwaps =>
+      batterySwapsUnlimited ||
+      (batteryRentalTier?.unlimitedBatterySwaps ?? false);
+
+  bool get batterySwapsArePayPerUse =>
+      rentalPlanId.trim().toLowerCase() == 'prime' ||
+      rentalPlanName.toLowerCase().contains('prime');
+
+  bool get canRecordBatterySwap =>
+      hasUnlimitedBatterySwaps ||
+      batterySwapsArePayPerUse ||
+      batterySwapsUsed < batterySwapAllowance;
+
   RiderBooking copy({
     String? rideEndOtp,
     String? rideStatus,
     String? pickupOtp,
     String? message,
     bool? pickupOtpVerified,
+    int? batterySwapsUsed,
   }) {
     return RiderBooking(
       mongoId: mongoId,
@@ -2513,6 +2757,10 @@ class RiderBooking {
       rentalMode: rentalMode,
       rentalPlanId: rentalPlanId,
       rentalPlanName: rentalPlanName,
+      rentalPaymentMode: rentalPaymentMode,
+      scheduledDue: scheduledDue,
+      nextRentalDueAt: nextRentalDueAt,
+      rentalContinuationRequired: rentalContinuationRequired,
       paymentStatus: paymentStatus,
       paymentMode: paymentMode,
       rideStatus: rideStatus ?? this.rideStatus,
@@ -2546,6 +2794,11 @@ class RiderBooking {
       rentalEndDate: rentalEndDate,
       rentalHours: rentalHours,
       firstRideFree: firstRideFree,
+      referralRewardDaysApplied: referralRewardDaysApplied,
+      referralRentalDiscountAmount: referralRentalDiscountAmount,
+      batterySwapsIncluded: batterySwapsIncluded,
+      batterySwapsUsed: batterySwapsUsed ?? this.batterySwapsUsed,
+      batterySwapsUnlimited: batterySwapsUnlimited,
     );
   }
 
@@ -2556,6 +2809,8 @@ class RiderBooking {
     'rentalMode': rentalMode,
     'rentalPlanId': rentalPlanId,
     'rentalPlanName': rentalPlanName,
+    'rentalPaymentMode': rentalPaymentMode,
+    if (scheduledDue != null) 'rentalPayment': {'dueNow': scheduledDue, 'nextDueAt': nextRentalDueAt, 'continuationRequired': rentalContinuationRequired},
     'paymentStatus': paymentStatus,
     'paymentMode': paymentMode,
     'rideStatus': rideStatus,
@@ -2589,6 +2844,11 @@ class RiderBooking {
     'rentalEndDate': rentalEndDate?.toIso8601String(),
     'rentalHours': rentalHours,
     'firstRideFree': firstRideFree,
+    'referralRewardDaysApplied': referralRewardDaysApplied,
+    'referralRentalDiscountAmount': referralRentalDiscountAmount,
+    'batterySwapsIncluded': batterySwapsIncluded,
+    'batterySwapsUsed': batterySwapsUsed,
+    'batterySwapsUnlimited': batterySwapsUnlimited,
   };
 
   RiderBooking mergedWith(RiderBooking live) {
@@ -2603,6 +2863,12 @@ class RiderBooking {
       rentalPlanName: live.rentalPlanName.isNotEmpty
           ? live.rentalPlanName
           : rentalPlanName,
+      rentalPaymentMode: live.scheduledDue != null
+          ? live.rentalPaymentMode : rentalPaymentMode,
+      scheduledDue: live.scheduledDue ?? scheduledDue,
+      nextRentalDueAt: live.nextRentalDueAt.isNotEmpty ? live.nextRentalDueAt : nextRentalDueAt,
+      rentalContinuationRequired: live.scheduledDue != null
+          ? live.rentalContinuationRequired : rentalContinuationRequired,
       paymentStatus: live.paymentStatus.isNotEmpty
           ? live.paymentStatus
           : paymentStatus,
@@ -2663,6 +2929,16 @@ class RiderBooking {
       rentalEndDate: live.rentalEndDate ?? rentalEndDate,
       rentalHours: live.rentalHours > 0 ? live.rentalHours : rentalHours,
       firstRideFree: live.firstRideFree,
+      referralRewardDaysApplied: live.referralRewardDaysApplied,
+      referralRentalDiscountAmount: live.referralRentalDiscountAmount,
+      batterySwapsIncluded: live.batterySwapsIncluded > 0
+          ? live.batterySwapsIncluded
+          : batterySwapsIncluded,
+      batterySwapsUsed: live.batterySwapsUsed > batterySwapsUsed
+          ? live.batterySwapsUsed
+          : batterySwapsUsed,
+      batterySwapsUnlimited:
+          live.batterySwapsUnlimited || batterySwapsUnlimited,
     );
   }
 }
@@ -2813,6 +3089,46 @@ class RideActionResult {
   final String message;
   final String rideEndOtp;
   final String rideStatus;
+}
+
+class BatteryEvidenceRecord {
+  const BatteryEvidenceRecord({
+    this.evidenceId = '',
+    this.stage = '',
+    this.batteryId = '',
+    this.batteryPercentage = 0,
+    this.odometerKm = 0,
+    this.batteryPhotoUrl = '',
+    this.meterPhotoUrl = '',
+    this.capturedAt = '',
+  });
+
+  factory BatteryEvidenceRecord.fromJson(Map raw) => BatteryEvidenceRecord(
+    evidenceId: (raw['evidenceId'] ?? raw['_id'] ?? '').toString(),
+    stage: (raw['stage'] ?? '').toString(),
+    batteryId: (raw['batteryId'] ?? '').toString(),
+    batteryPercentage: _asDouble(raw['batteryPercentage']) ?? 0,
+    odometerKm: _asDouble(raw['odometerKm']) ?? 0,
+    batteryPhotoUrl: (raw['batteryPhotoUrl'] ?? '').toString(),
+    meterPhotoUrl: (raw['meterPhotoUrl'] ?? '').toString(),
+    capturedAt: (raw['capturedAt'] ?? '').toString(),
+  );
+
+  final String evidenceId;
+  final String stage;
+  final String batteryId;
+  final double batteryPercentage;
+  final double odometerKm;
+  final String batteryPhotoUrl;
+  final String meterPhotoUrl;
+  final String capturedAt;
+}
+
+class BatterySwapSubmission {
+  const BatterySwapSubmission({required this.used, required this.message});
+
+  final int used;
+  final String message;
 }
 
 class RiderLookup {

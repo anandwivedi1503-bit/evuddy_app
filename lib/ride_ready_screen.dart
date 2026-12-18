@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'api/evuddy_api.dart';
 import 'api/firebase_phone.dart';
 import 'api/razorpay_checkout.dart';
+import 'battery_evidence_screens.dart';
 import 'confirm_mobile_screen.dart';
 import 'open_link.dart';
 import 'rider_consent.dart';
@@ -45,6 +46,14 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
   String duration = registrationDraft.chosenDuration ?? 'Daily';
   String rentalPlanId =
       CatalogRates.rentalTier(registrationDraft.rentalPlanId)?.id ?? 'lite';
+  String rentalPaymentMode = 'UPFRONT';
+
+  String _rentalPaymentLabel(String mode) => switch (mode) {
+    'DAILY' => 'At the end of each day',
+    'PERIOD_END' => 'At the end of each plan period',
+    'TERM_END' => 'At the end of the booked term',
+    _ => 'At booking',
+  };
   int rentalUnits = registrationDraft.rentalUnits;
   int wizard = 2;
   bool? firstRideFree;
@@ -89,6 +98,12 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
   bool _loadedOlderBikes = false;
   String bikeCursor = '';
   bool _bikeCityWideQuery = false;
+  List<BatteryEvidenceRecord> _rideStartEvidence = [];
+  List<BatteryEvidenceRecord> _yardReturnEvidence = [];
+  String _startEvidenceCheckedFor = '';
+  String _returnEvidenceCheckedFor = '';
+  bool _startEvidenceLoading = false;
+  bool _returnEvidenceLoading = false;
 
   bool get rental {
     if (registrationDraft.chosenPlan == 'rto') return false;
@@ -193,6 +208,10 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
   void _fillAmount(RiderBooking? b, {bool force = false}) {
     if (_amountEditedByRider && !force) return;
     _amountEditedByRider = false;
+    if (b != null && b.isDeferredRental) {
+      amount.text = _moneyInput(b.scheduledDue ?? b.securityDepositRequired);
+      return;
+    }
     if (b != null && b.remainingPayLocked) {
       amount.text = _moneyInput(_remainingCharge(b));
       return;
@@ -401,7 +420,7 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
       return _attachMine(active);
     }
     final last = snap.lastCompleted;
-    if (last != null && RiderBooking.isRecentCompleted(last)) {
+    if (last != null && ((last.isPeriodicRental && last.pendingAmount > 0.009) || RiderBooking.isRecentCompleted(last))) {
       final same =
           booking != null &&
           (booking!.mongoId == last.mongoId ||
@@ -434,6 +453,398 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
       wouldRecommendReview = hit.wouldRecommend;
       if (hit.comment.isNotEmpty) reviewComment.text = hit.comment;
     } catch (_) {}
+  }
+
+  Future<void> _refreshBatteryEvidence(
+    String token,
+    RiderBooking value, {
+    bool force = false,
+  }) async {
+    final id = value.bookingId;
+    if (id.isEmpty) return;
+    if (value.inRide &&
+        !_startEvidenceLoading &&
+        (force || _startEvidenceCheckedFor != id)) {
+      if (mounted) setState(() => _startEvidenceLoading = true);
+      try {
+        final records = await EvuddyApi.batteryEvidence(
+          idToken: token,
+          bookingId: id,
+          stage: 'RIDE_START',
+        );
+        if (!mounted) return;
+        setState(() {
+          if (records.isNotEmpty ||
+              _startEvidenceCheckedFor != id ||
+              _rideStartEvidence.isEmpty) {
+            _rideStartEvidence = records;
+          }
+          _startEvidenceCheckedFor = id;
+          _startEvidenceLoading = false;
+        });
+      } catch (_) {
+        if (mounted) setState(() => _startEvidenceLoading = false);
+      }
+    }
+    if (value.completed &&
+        !_returnEvidenceLoading &&
+        (force || _returnEvidenceCheckedFor != id)) {
+      if (mounted) setState(() => _returnEvidenceLoading = true);
+      try {
+        final records = await EvuddyApi.batteryEvidence(
+          idToken: token,
+          bookingId: id,
+          stage: 'YARD_RETURN',
+        );
+        if (!mounted) return;
+        setState(() {
+          if (records.isNotEmpty ||
+              _returnEvidenceCheckedFor != id ||
+              _yardReturnEvidence.isEmpty) {
+            _yardReturnEvidence = records;
+          }
+          _returnEvidenceCheckedFor = id;
+          _returnEvidenceLoading = false;
+        });
+      } catch (_) {
+        if (mounted) setState(() => _returnEvidenceLoading = false);
+      }
+    }
+  }
+
+  bool _hasRideStartEvidence(RiderBooking value) =>
+      _startEvidenceCheckedFor == value.bookingId &&
+      _rideStartEvidence.isNotEmpty;
+
+  Future<void> _captureBatteryEvidence(String stage) async {
+    final current = booking;
+    if (current == null || current.bookingId.isEmpty) return;
+    final token = await _token();
+    if (token == null || !mounted) return;
+    final record = await Navigator.of(context).push<BatteryEvidenceRecord>(
+      MaterialPageRoute(
+        builder: (_) => BatteryEvidenceCaptureScreen(
+          idToken: token,
+          bookingId: current.bookingId,
+          stage: stage,
+        ),
+      ),
+    );
+    if (!mounted || record == null) return;
+    setState(() {
+      if (stage == 'RIDE_START') {
+        _rideStartEvidence = [record];
+        _startEvidenceCheckedFor = current.bookingId;
+      } else {
+        _yardReturnEvidence = [record];
+        _returnEvidenceCheckedFor = current.bookingId;
+      }
+    });
+  }
+
+  Future<void> _captureBatterySwap() async {
+    final current = booking;
+    if (current == null || current.bookingId.isEmpty) return;
+    if (!current.canRecordBatterySwap) {
+      setState(() {
+        error = 'All battery swaps included with this rental plan have been used. Contact EVUDDY support before another swap.';
+      });
+      return;
+    }
+    final token = await _token();
+    if (token == null || !mounted) return;
+    final tier = current.batteryRentalTier;
+    final result = await Navigator.of(context).push<BatterySwapSubmission>(
+      MaterialPageRoute(
+        builder: (_) => BatterySwapCaptureScreen(
+          idToken: token,
+          bookingId: current.bookingId,
+          planName: current.rentalPlanName.isNotEmpty
+              ? current.rentalPlanName
+              : (tier?.name ?? 'Your rental plan'),
+          used: current.batterySwapsUsed,
+          included: current.batterySwapAllowance,
+          unlimited: current.hasUnlimitedBatterySwaps,
+          payPerUse: current.batterySwapsArePayPerUse,
+        ),
+      ),
+    );
+    if (!mounted || result == null) return;
+    final updated = current.copy(
+      batterySwapsUsed: result.used > current.batterySwapsUsed
+          ? result.used
+          : current.batterySwapsUsed + 1,
+    );
+    registrationDraft.applyActiveBooking(updated);
+    setState(() {
+      booking = updated;
+      note = result.message;
+      error = null;
+    });
+  }
+
+  Widget _batteryEvidencePrompt({
+    required String title,
+    required String message,
+    required bool checking,
+    required VoidCallback onCapture,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF0FDF4),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFBBF7D0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.battery_charging_full_rounded,
+                color: Color(0xFF15803D),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  title,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+              if (checking)
+                const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            message,
+            style: GoogleFonts.plusJakartaSans(
+              color: const Color(0xFF475569),
+              fontSize: 13,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: checking ? null : onCapture,
+            icon: const Icon(Icons.photo_camera_outlined),
+            label: const Text('Open camera and record'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+              backgroundColor: const Color(0xFF111827),
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _batteryEvidenceSavedCard(String title, BatteryEvidenceRecord record) {
+    Widget thumbnail(String url, IconData fallback) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: SizedBox(
+          width: 62,
+          height: 62,
+          child: url.isEmpty
+              ? ColoredBox(
+                  color: const Color(0xFFF1F5F9),
+                  child: Icon(fallback, color: Evuddy.muted),
+                )
+              : Image.network(
+                  url,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => ColoredBox(
+                    color: const Color(0xFFF1F5F9),
+                    child: Icon(fallback, color: Evuddy.muted),
+                  ),
+                ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFD1FAE5)),
+      ),
+      child: Row(
+        children: [
+          thumbnail(record.batteryPhotoUrl, Icons.battery_full_rounded),
+          const SizedBox(width: 8),
+          thumbnail(record.meterPhotoUrl, Icons.speed_rounded),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${record.batteryPercentage.toStringAsFixed(record.batteryPercentage % 1 == 0 ? 0 : 1)}% battery · ${record.odometerKm.toStringAsFixed(record.odometerKm % 1 == 0 ? 0 : 1)} km${record.batteryId.isEmpty ? '' : ' · ${record.batteryId}'}',
+                  style: GoogleFonts.plusJakartaSans(
+                    color: Evuddy.muted,
+                    fontSize: 12,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'Photos saved to this booking',
+                  style: GoogleFonts.plusJakartaSans(
+                    color: const Color(0xFF15803D),
+                    fontWeight: FontWeight.w700,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _batteryRideSection(RiderBooking current) {
+    final hasStart = _hasRideStartEvidence(current);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!hasStart)
+          _batteryEvidencePrompt(
+            title: 'Starting battery photos required',
+            message: 'Before a swap or ride-end OTP, record the fitted battery and scooter meter photos with their percentage and kilometre reading.',
+            checking: _startEvidenceLoading,
+            onCapture: () => _captureBatteryEvidence('RIDE_START'),
+          )
+        else ...[
+          _batteryEvidenceSavedCard(
+            'Starting battery record',
+            _rideStartEvidence.last,
+          ),
+          if (!current.isRentToOwn) ...[
+            const SizedBox(height: 12),
+            _batterySwapSection(current),
+          ],
+        ],
+      ],
+    );
+  }
+
+  Widget _batterySwapSection(RiderBooking current) {
+    final planName = current.rentalPlanName.isNotEmpty
+        ? current.rentalPlanName
+        : (current.batteryRentalTier?.name ?? 'Your rental plan');
+    final unlimited = current.hasUnlimitedBatterySwaps;
+    final payPerUse = current.batterySwapsArePayPerUse;
+    final included = current.batterySwapAllowance;
+    final used = current.batterySwapsUsed;
+    final permitted = current.canRecordBatterySwap;
+    final subtitle = unlimited
+        ? '$planName: unlimited swaps. Record every station visit.'
+        : payPerUse
+        ? '$planName: record every swap; any applicable charge is reviewed separately.'
+        : '$planName: $used of $included included ${included == 1 ? 'swap' : 'swaps'} used.';
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.swap_horiz_rounded, color: Color(0xFF087443)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Battery swap record',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              if (unlimited)
+                const _SwapBadge('UNLIMITED')
+              else if (payPerUse)
+                const _SwapBadge('PAY PER USE')
+              else
+                _SwapBadge('$used / $included'),
+            ],
+          ),
+          const SizedBox(height: 7),
+          Text(
+            subtitle,
+            style: GoogleFonts.plusJakartaSans(
+              color: Evuddy.muted,
+              fontSize: 12,
+              height: 1.4,
+            ),
+          ),
+          if (!permitted) ...[
+            const SizedBox(height: 10),
+            Text(
+              'Included swaps are used. Contact EVUDDY support before another swap.',
+              style: GoogleFonts.plusJakartaSans(
+                color: const Color(0xFF9A3412),
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ] else ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _captureBatterySwap,
+              icon: const Icon(Icons.camera_alt_outlined),
+              label: const Text('Record a battery swap'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(46),
+                foregroundColor: const Color(0xFF087443),
+                side: const BorderSide(color: Color(0xFF86EFAC)),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _batteryReturnSection(RiderBooking current) {
+    final hasReturn =
+        _returnEvidenceCheckedFor == current.bookingId &&
+        _yardReturnEvidence.isNotEmpty;
+    if (hasReturn) {
+      return _batteryEvidenceSavedCard(
+        'Final yard-return record',
+        _yardReturnEvidence.last,
+      );
+    }
+    return _batteryEvidencePrompt(
+      title: 'Final yard-return photos required',
+      message: 'The yard has taken the scooter and accepted the ride-end OTP. Capture the returned battery and meter so EVUDDY can compare the final reading.',
+      checking: _returnEvidenceLoading,
+      onCapture: () => _captureBatteryEvidence('YARD_RETURN'),
+    );
   }
 
   Future<void> _maybeRecoverPayment(String token, RiderBooking b) async {
@@ -577,6 +988,9 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
       });
       if (mine != null) {
         RiderGpsSync.schedule(mine);
+        if (token != null && (mine.inRide || mine.completed)) {
+          unawaited(_refreshBatteryEvidence(token, mine));
+        }
       }
     } catch (e) {
       if (!mounted) return;
@@ -756,6 +1170,7 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
         city: d.chosenCity ?? h.city,
         rentalMode: rentalMode,
         rentalPlanId: rental && duration != 'Hourly' ? rentalPlanId : null,
+        rentalPaymentMode: rental && duration != 'Hourly' ? rentalPaymentMode : 'UPFRONT',
         securityDeposit: catalogSecurityDeposit,
         duration: rental ? duration : 'Rent To Own',
         rentalUnits: rental ? rentalUnits : 1,
@@ -809,7 +1224,7 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
     if (token == null) return;
     try {
       final latest = await EvuddyApi.myBooking(token);
-      if (latest != null) {
+      if (latest != null && latest.mongoId == b.mongoId) {
         b = latest;
         registrationDraft.applyActiveBooking(latest);
         if (mounted) setState(() => booking = latest);
@@ -828,7 +1243,9 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
         ? _remainingCharge(b)
         : catalogPayable.toDouble();
     final pay = b.remainingPayLocked ? _remainingCharge(b) : _payNow(b);
-    final firstPaymentMinimum = b.remainingPayLocked
+    final firstPaymentMinimum = b.isDeferredRental
+        ? ((b.scheduledDue ?? b.pickupPaymentTopUp) > 1 ? (b.scheduledDue ?? b.pickupPaymentTopUp) : 1.0)
+        : b.remainingPayLocked
         ? 1.0
         : (b.pickupPaymentTopUp > 0.009
               ? b.pickupPaymentTopUp
@@ -1340,6 +1757,27 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
         false;
   }
 
+  Future<void> _confirmRentalPeriod() async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final confirmed = await _withToken((token) async {
+        await EvuddyApi.confirmRentalPeriod(token);
+        return true;
+      });
+      if (confirmed == true && mounted) {
+        await _load(silent: true);
+        if (mounted) setState(() => note = 'Next rental period confirmed.');
+      }
+    } catch (reason) {
+      if (mounted) setState(() => error = userFacingError(reason));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> _ride(bool start) async {
     String? activeRideToken;
     final current = booking;
@@ -1364,7 +1802,18 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
       );
       return;
     }
-    if (!start && current != null && _remainingCharge(current) > 0.009) {
+    if (!start &&
+        current != null &&
+        current.inRide &&
+        !_hasRideStartEvidence(current)) {
+      setState(
+        () => error = _startEvidenceLoading
+            ? 'Checking the starting battery photos. Try again in a moment.'
+            : 'Capture and save the starting battery and scooter meter photos before generating the ride-end OTP.',
+      );
+      return;
+    }
+    if (!start && current != null && !current.isPeriodicRental && _remainingCharge(current) > 0.009) {
       setState(
         () => error =
             'Pay remaining ${CatalogRates.inr(_remainingCharge(current))} on Razorpay before ride-end OTP.',
@@ -1488,8 +1937,25 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
         );
         TripCountdownSync.apply(active);
       }
+      if (start && active != null && rideToken != null) {
+        if (mounted) {
+          setState(() {
+            _rideStartEvidence = [];
+            _startEvidenceCheckedFor = active.bookingId;
+            _startEvidenceLoading = false;
+          });
+          await _captureBatteryEvidence('RIDE_START');
+        }
+        if (mounted && !_hasRideStartEvidence(active)) {
+          setState(() => _startEvidenceCheckedFor = '');
+        }
+      }
       if (!start) {
-        await RiderSafetyTracker.instance.stop();
+        // Generating the end OTP does not close the ride. Keep sharing until
+        // the yard verifies the OTP and the server marks the ride completed.
+        if (active == null || !active.inRide) {
+          await RiderSafetyTracker.instance.stop();
+        }
         if (active != null) {
           await RiderNotifications.instance.cancelForBooking(active.bookingId);
           await TripCountdownStore.instance.clear();
@@ -1663,6 +2129,7 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
                 rentalPlanId: rentalPlanId,
                 onChanged: (v) => setState(() {
                   duration = v;
+                  if (v == 'Daily' && rentalPaymentMode == 'PERIOD_END') rentalPaymentMode = 'DAILY';
                   rentalUnits = 1;
                   registrationDraft
                     ..chosenDuration = v
@@ -1672,6 +2139,27 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
                 }),
               ),
             if (rental) const SizedBox(height: 12),
+            if (rental && duration != 'Hourly') ...[
+              DropdownButtonFormField<String>(
+                key: ValueKey('$duration-$rentalPaymentMode'),
+                initialValue: rentalPaymentMode == 'PERIOD_END' && duration == 'Daily' ? 'DAILY' : rentalPaymentMode,
+                decoration: const InputDecoration(labelText: 'Rental payment schedule', border: OutlineInputBorder()),
+                items: [
+                  const DropdownMenuItem(value: 'UPFRONT', child: Text('At booking')),
+                  const DropdownMenuItem(value: 'DAILY', child: Text('At the end of each day')),
+                  if (duration != 'Daily') DropdownMenuItem(value: 'PERIOD_END', child: Text('At the end of each ${duration == 'Weekly' ? 'week' : 'month'}')),
+                  const DropdownMenuItem(value: 'TERM_END', child: Text('At the end of the booked term')),
+                ],
+                onChanged: (value) => setState(() => rentalPaymentMode = value ?? 'UPFRONT'),
+              ),
+              const SizedBox(height: 8),
+              InfoNote(text: rentalPaymentMode == 'TERM_END'
+                ? 'The refundable deposit is due before pickup. The full booked term is due before the ride end OTP.'
+                : rentalPaymentMode == 'UPFRONT'
+                ? 'Pay toward the booking before pickup. The refundable deposit remains separate.'
+                : 'The refundable deposit is due before pickup. Pay each period when due. On early return, started periods are charged and any unpaid balance remains due.'),
+              const SizedBox(height: 12),
+            ],
             if (rental)
               RentalTierSelector(
                 duration: duration,
@@ -1820,6 +2308,8 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
                 hub == null ? '—' : '${hub!.name} (${hub!.code})',
               ),
               _ReviewRow('Mode', rentalMode),
+              if (rental && duration != 'Hourly')
+                _ReviewRow('Rent payment', _rentalPaymentLabel(rentalPaymentMode)),
               if (rental && duration != 'Hourly')
                 _ReviewRow(
                   'EVUDDY plan',
@@ -2087,6 +2577,27 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
           ),
         ),
       ),
+      if (b.referralRewardDaysApplied > 0.001) ...[
+        const SizedBox(height: 10),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFFECFDF3),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFBBF7D0)),
+          ),
+          child: Text(
+            '${b.referralRewardDaysApplied.toStringAsFixed(2)} referral free rental day(s) applied · ${CatalogRates.inr(b.referralRentalDiscountAmount)} off rent. Deposit, battery swaps and other charges remain separate.',
+            style: GoogleFonts.plusJakartaSans(
+              color: const Color(0xFF14532D),
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              height: 1.4,
+            ),
+          ),
+        ),
+      ],
       if (b.receivedAmount > 0.009) ...[
         const SizedBox(height: 12),
         Row(
@@ -2157,10 +2668,18 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
         if (b.inRide && due > 0.009) ...[
           const SizedBox(height: 12),
           InfoNote(
-            text: b.isRentToOwn
+            text: b.isPeriodicRental
+                ? 'Due now: ${CatalogRates.inr(b.scheduledDue ?? 0)}. Pay each period when due. You can return the scooter at the yard; started periods are settled on return.'
+                : b.isRentToOwn
                 ? 'Today’s Rent to Own ${CatalogRates.inr(due)} (GST included) is due. Pay here or as cash at the yard. Keep the scooter — no ride-end OTP.'
                 : 'Remaining ${CatalogRates.inr(due)} must be paid here or as cash at the yard before you can swipe Ride end. Paying remaining does not create the OTP yet.',
           ),
+        ],
+        if (b.inRide && b.isPeriodicRental && b.rentalContinuationRequired &&
+            (b.scheduledDue ?? 0) <= 0.009) ...[
+          const SizedBox(height: 12),
+          EvuddyButton(sun: true, label: 'Confirm next rental period',
+            onPressed: busy ? null : _confirmRentalPeriod),
         ],
         if (b.rideEndOtp.isNotEmpty) ...[
           const SizedBox(height: 12),
@@ -2174,11 +2693,14 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
             label: 'Resend OTP SMS',
             onPressed: busy ? null : _resendOtp,
           ),
-        ] else if (b.inRide && due <= 0.009 && !b.isRentToOwn) ...[
+        ] else if (b.inRide &&
+            (due <= 0.009 || b.isPeriodicRental) &&
+            !b.isRentToOwn &&
+            _hasRideStartEvidence(b)) ...[
           const SizedBox(height: 12),
           RideSwipeBar(
             label: 'Slide to end ride',
-            hint: 'Remaining is ₹0. You are at the yard. Slide to generate ride-end OTP — same moment as pickup OTP after first pay.',
+            hint: b.isPeriodicRental ? 'At the yard, slide to generate the return OTP. Used periods are settled on return.' : 'Remaining is ₹0. You are at the yard. Slide to generate ride-end OTP.',
             busy: busy,
             onConfirm: () => _ride(false),
           ),
@@ -2196,9 +2718,18 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
               : 'Pay the rental fare and refundable deposit to get pickup OTP.',
         ),
       ],
+      if (b.inRide) ...[const SizedBox(height: 14), _batteryRideSection(b)],
       if (b.completed) ...[
         const SizedBox(height: 12),
+        if (b.isPeriodicRental && b.pendingAmount > 0.009) ...[
+          InfoNote(text: 'The yard accepted the scooter. Return balance: ${CatalogRates.inr(b.pendingAmount)}. Deposit refund is reviewed after settlement.'),
+          const SizedBox(height: 12),
+        ],
         _ThankYouCard(booking: b, depositLabel: registrationDraft.depositLabel),
+        if (!b.isRentToOwn) ...[
+          const SizedBox(height: 12),
+          _batteryReturnSection(b),
+        ],
         const SizedBox(height: 12),
         _RideReviewPanel(
           saved: savedReview,
@@ -2218,6 +2749,10 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
       ],
       if (!b.completed && (b.due > 0.009 || remainingPay)) ...[
         const SizedBox(height: 16),
+        if (b.isDeferredRental) ...[
+          InfoNote(text: '${_rentalPaymentLabel(b.rentalPaymentMode)} · Due now ${CatalogRates.inr(b.scheduledDue ?? 0)} · Contract balance ${CatalogRates.inr(b.due)}.${b.nextRentalDueAt.isNotEmpty ? ' Next scheduled payment: ${DateTime.tryParse(b.nextRentalDueAt)?.toLocal() ?? b.nextRentalDueAt}.' : ''}'),
+          const SizedBox(height: 8),
+        ],
         if (remainingPay)
           SurfaceCard(
             child: Column(
@@ -2252,9 +2787,9 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
         else
           EvuddyField(
             label: 'PAY AMOUNT',
-            hint: 'Enter payment amount',
+            hint: b.isDeferredRental ? 'Amount due now or a larger amount to pay early' : 'Enter payment amount',
             controller: amount,
-            onChanged: (_) => _amountEditedByRider = true,
+            onChanged: (_) => setState(() => _amountEditedByRider = true),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [
               FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
@@ -2424,6 +2959,10 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
     if (b.completed) {
       return Column(
         children: [
+          if (b.isPeriodicRental && b.pendingAmount > 0.009) ...[
+            EvuddyButton(sun: true, label: 'Pay return balance ${CatalogRates.inr(b.pendingAmount)}', onPressed: () => _pay()),
+            const SizedBox(height: 10),
+          ],
           Row(
             children: [
               Expanded(
@@ -2447,7 +2986,9 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
         ],
       );
     }
-    final payDue = b.due > 0.009 || remainingPay;
+    final payDue = b.isDeferredRental
+        ? (b.scheduledDue ?? 0) > 0.009 || (_amountEditedByRider && (double.tryParse(amount.text) ?? 0) > 0)
+        : b.due > 0.009 || remainingPay;
     return Column(
       children: [
         if (b.hasPickupOtp && !b.pickupOtpVerified) ...[
@@ -2486,6 +3027,28 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
       ],
     );
   }
+}
+
+class _SwapBadge extends StatelessWidget {
+  const _SwapBadge(this.label);
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+    decoration: BoxDecoration(
+      color: const Color(0xFFECFDF5),
+      borderRadius: BorderRadius.circular(99),
+    ),
+    child: Text(
+      label,
+      style: GoogleFonts.plusJakartaSans(
+        color: const Color(0xFF047857),
+        fontWeight: FontWeight.w800,
+        fontSize: 10,
+      ),
+    ),
+  );
 }
 
 class ScooterPickCard extends StatelessWidget {
