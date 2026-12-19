@@ -1195,7 +1195,9 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
             ? (created.firstRideFree
                   ? 'First rental fare is free. Refundable deposit: ${CatalogRates.inr(catalogSecurityDeposit)}.'
                   : (rental
-                        ? 'Scooter reserved. Pay the rental fare and refundable deposit to get pickup OTP.'
+                        ? created.isDeferredRental
+                            ? 'Scooter reserved. Pay the full refundable deposit (${CatalogRates.inr(catalogSecurityDeposit)}) before pickup. Rent follows your selected ${_rentalPaymentLabel(created.rentalPaymentMode).toLowerCase()} schedule.'
+                            : 'Scooter reserved. Pay the full rental fare and refundable deposit to get pickup OTP.'
                         : 'Agreement saved. Pay today’s GST-included fare plus the ${CatalogRates.inr(catalogSecurityDeposit)} refundable deposit in one Razorpay payment.'))
             : created.message;
         _fillAmount(created, force: true);
@@ -1528,6 +1530,55 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
       setState(() => busy = false);
       setState(() => error = text);
       await _payAlert('Payment issue', text);
+    }
+  }
+
+  Future<void> _setCashAtYard(bool cashAtYard) async {
+    final current = booking;
+    if (current == null || current.bookingId.isEmpty || busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+      note = cashAtYard
+          ? 'Sending your cash-at-yard request…'
+          : 'Switching to online payment…';
+    });
+    try {
+      final response = await _withToken(
+        (token) => EvuddyApi.requestCashAtYard(
+          idToken: token,
+          bookingId: current.bookingId,
+          cashAtYard: cashAtYard,
+        ),
+      );
+      if (response == null) {
+        if (mounted) setState(() => busy = false);
+        return;
+      }
+      final updated = current.copy(
+        cashAtYardRequestedAt: cashAtYard
+            ? response['cashAtYardRequestedAt']?.toString() ??
+                  DateTime.now().toIso8601String()
+            : '',
+      );
+      registrationDraft.applyActiveBooking(updated);
+      await registrationDraft.persist();
+      if (!mounted) return;
+      setState(() {
+        booking = updated;
+        busy = false;
+        note = response['message']?.toString() ??
+            (cashAtYard
+                ? 'Cash at the yard requested. The yard manager must record the payment before pickup OTP is issued.'
+                : 'Razorpay selected. Continue to secure online checkout.');
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        busy = false;
+        error = userFacingError(e);
+        note = null;
+      });
     }
   }
 
@@ -2148,16 +2199,17 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
                   const DropdownMenuItem(value: 'UPFRONT', child: Text('At booking')),
                   const DropdownMenuItem(value: 'DAILY', child: Text('At the end of each day')),
                   if (duration != 'Daily') DropdownMenuItem(value: 'PERIOD_END', child: Text('At the end of each ${duration == 'Weekly' ? 'week' : 'month'}')),
-                  const DropdownMenuItem(value: 'TERM_END', child: Text('At the end of the booked term')),
                 ],
-                onChanged: (value) => setState(() => rentalPaymentMode = value ?? 'UPFRONT'),
+                onChanged: (value) => setState(() {
+                  rentalPaymentMode = value ?? 'UPFRONT';
+                  _amountEditedByRider = false;
+                  _fillAmount(null, force: true);
+                }),
               ),
               const SizedBox(height: 8),
-              InfoNote(text: rentalPaymentMode == 'TERM_END'
-                ? 'The refundable deposit is due before pickup. The full booked term is due before the ride end OTP.'
-                : rentalPaymentMode == 'UPFRONT'
-                ? 'Pay toward the booking before pickup. The refundable deposit remains separate.'
-                : 'The refundable deposit is due before pickup. Pay each period when due. On early return, started periods are charged and any unpaid balance remains due.'),
+              InfoNote(text: rentalPaymentMode == 'UPFRONT'
+                ? 'Pay the full rental charge and full refundable deposit before pickup.'
+                : 'Pay the full refundable deposit before pickup. Rent is then due ${rentalPaymentMode == 'DAILY' ? 'at each day end' : 'at each plan-period end'}. Early return settles any started period.'),
               const SizedBox(height: 12),
             ],
             if (rental)
@@ -2787,8 +2839,9 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
         else
           EvuddyField(
             label: 'PAY AMOUNT',
-            hint: b.isDeferredRental ? 'Amount due now or a larger amount to pay early' : 'Enter payment amount',
+            hint: b.isDeferredRental ? 'Scheduled amount due now' : 'Enter payment amount',
             controller: amount,
+            readOnly: b.isDeferredRental,
             onChanged: (_) => setState(() => _amountEditedByRider = true),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [
@@ -2986,6 +3039,9 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
         ],
       );
     }
+    final cashDueNow = b.isDeferredRental
+        ? (b.scheduledDue ?? 0)
+        : (b.pendingAmount > 0.009 ? b.pendingAmount : b.due);
     final payDue = b.isDeferredRental
         ? (b.scheduledDue ?? 0) > 0.009 || (_amountEditedByRider && (double.tryParse(amount.text) ?? 0) > 0)
         : b.due > 0.009 || remainingPay;
@@ -3008,20 +3064,36 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
           const SizedBox(height: 8),
         ],
         if (payDue) ...[
-          EvuddyButton(
-            sun: true,
-            label: remainingPay
-                ? 'Pay remaining ${CatalogRates.inr(_remainingCharge(b))} with Razorpay'
-                : 'Pay securely with Razorpay',
-            onPressed: () => _pay(),
-          ),
-          const SizedBox(height: 8),
-          if (walletCovers) ...[
+          if (b.cashAtYardRequestedAt.isNotEmpty) ...[
+            InfoNote(
+              text:
+                  'Cash at yard requested for ${CatalogRates.inr(cashDueNow)}. This is not marked paid yet. The yard manager must record the cash before pickup OTP can be issued.',
+            ),
             const SizedBox(height: 8),
             EvuddyGhostButton(
-              label: 'Pay ${CatalogRates.inr(_payNow(b))} from wallet',
-              onPressed: () => _pay(useWallet: true),
+              label: 'Use Razorpay instead',
+              onPressed: busy ? null : () => _setCashAtYard(false),
             ),
+          ] else ...[
+            EvuddyButton(
+              sun: true,
+              label: remainingPay
+                  ? 'Pay remaining ${CatalogRates.inr(_remainingCharge(b))} with Razorpay'
+                  : 'Pay securely with Razorpay',
+              onPressed: busy ? null : () => _pay(),
+            ),
+            const SizedBox(height: 8),
+            EvuddyGhostButton(
+              label: 'Request cash payment at the yard',
+              onPressed: busy ? null : () => _setCashAtYard(true),
+            ),
+            if (walletCovers) ...[
+              const SizedBox(height: 8),
+              EvuddyGhostButton(
+                label: 'Pay ${CatalogRates.inr(_payNow(b))} from wallet',
+                onPressed: busy ? null : () => _pay(useWallet: true),
+              ),
+            ],
           ],
         ],
       ],

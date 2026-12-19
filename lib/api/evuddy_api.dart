@@ -724,6 +724,32 @@ class EvuddyApi {
     }
   }
 
+  /// Saves the rider's payment preference for the open booking. Selecting cash
+  /// only queues the request for yard collection; staff confirmation records
+  /// the actual payment and is still required before pickup can proceed.
+  static Future<Map<String, dynamic>> requestCashAtYard({
+    required String idToken,
+    required String bookingId,
+    required bool cashAtYard,
+  }) async {
+    final response = await _post(
+      _u('/api/payments/cash/request'),
+      headers: _auth(idToken),
+      body: jsonEncode({
+        'bookingId': bookingId,
+        'preference': cashAtYard ? 'CASH_AT_YARD' : 'RAZORPAY',
+      }),
+      timeout: const Duration(seconds: 18),
+    );
+    final json = _json(response);
+    if (response.statusCode < 200 ||
+        response.statusCode >= 300 ||
+        json['success'] != true) {
+      throw ApiException(_message(json, 'Unable to update your payment choice.'));
+    }
+    return json;
+  }
+
   static Future<List<RideReview>> myReviews(
     String idToken, {
     String? bookingId,
@@ -2250,6 +2276,7 @@ class RiderBooking {
     this.rentalContinuationRequired = false,
     this.paymentStatus = '',
     this.paymentMode = '',
+    this.cashAtYardRequestedAt = '',
     this.rideStatus = '',
     this.pendingAmount = 0,
     this.receivedAmount = 0,
@@ -2395,6 +2422,10 @@ class RiderBooking {
                   e['paymentMethod'])
               ?.toString() ??
           '',
+      cashAtYardRequestedAt:
+          (m['cashAtYardRequestedAt'] ?? e['cashAtYardRequestedAt'])
+                  ?.toString() ??
+              '',
       rideStatus: (m['rideStatus'] ?? e['rideStatus'])?.toString() ?? '',
       pendingAmount: pending,
       receivedAmount: received,
@@ -2506,6 +2537,7 @@ class RiderBooking {
   final bool rentalContinuationRequired;
   final String paymentStatus;
   final String paymentMode;
+  final String cashAtYardRequestedAt;
   final String rideStatus;
   final double pendingAmount;
   final double receivedAmount;
@@ -2748,6 +2780,7 @@ class RiderBooking {
     String? rideStatus,
     String? pickupOtp,
     String? message,
+    String? cashAtYardRequestedAt,
     bool? pickupOtpVerified,
     int? batterySwapsUsed,
   }) {
@@ -2763,6 +2796,8 @@ class RiderBooking {
       rentalContinuationRequired: rentalContinuationRequired,
       paymentStatus: paymentStatus,
       paymentMode: paymentMode,
+      cashAtYardRequestedAt:
+          cashAtYardRequestedAt ?? this.cashAtYardRequestedAt,
       rideStatus: rideStatus ?? this.rideStatus,
       pendingAmount: pendingAmount,
       receivedAmount: receivedAmount,
@@ -2813,6 +2848,7 @@ class RiderBooking {
     if (scheduledDue != null) 'rentalPayment': {'dueNow': scheduledDue, 'nextDueAt': nextRentalDueAt, 'continuationRequired': rentalContinuationRequired},
     'paymentStatus': paymentStatus,
     'paymentMode': paymentMode,
+    'cashAtYardRequestedAt': cashAtYardRequestedAt,
     'rideStatus': rideStatus,
     'pendingAmount': pendingAmount,
     'receivedAmount': receivedAmount,
@@ -2873,6 +2909,9 @@ class RiderBooking {
           ? live.paymentStatus
           : paymentStatus,
       paymentMode: live.paymentMode.isNotEmpty ? live.paymentMode : paymentMode,
+      // The live booking is authoritative here: an empty value means the rider
+      // switched back to online payment and the server cleared the request.
+      cashAtYardRequestedAt: live.cashAtYardRequestedAt,
       rideStatus: live.rideStatus.isNotEmpty ? live.rideStatus : rideStatus,
       pendingAmount: preferLive ? live.pendingAmount : pendingAmount,
       receivedAmount: preferLive ? live.receivedAmount : receivedAmount,
