@@ -350,18 +350,14 @@ class _UploadDocumentsScreenState extends State<UploadDocumentsScreen> {
           title: 'Reference 1 document',
           subtitle: 'Optional · image of a reference document',
           icon: Icons.folder_shared_outlined,
-          selected: d.reference1DocumentPath == null
-              ? ''
-              : File(d.reference1DocumentPath!).uri.pathSegments.last,
+          selected: d.reference1DocumentPath?.isNotEmpty == true,
           onTap: () => _pick((p) => d.reference1DocumentPath = p),
         ),
         DocTile(
           title: 'Reference 2 document',
           subtitle: 'Optional · image of a reference document',
           icon: Icons.folder_shared_outlined,
-          selected: d.reference2DocumentPath == null
-              ? ''
-              : File(d.reference2DocumentPath!).uri.pathSegments.last,
+          selected: d.reference2DocumentPath?.isNotEmpty == true,
           onTap: () => _pick((p) => d.reference2DocumentPath = p),
         ),
         const SizedBox(height: 12),
