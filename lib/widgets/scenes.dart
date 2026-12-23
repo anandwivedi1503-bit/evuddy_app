@@ -57,6 +57,9 @@ class _RideTodayHeroState extends State<RideTodayHero> {
   Widget build(BuildContext context) {
     final campaign = BrandCalendar.instance.campaign;
     final hasPoster = campaign != null && campaign.heroImage.trim().isNotEmpty;
+    if (campaign != null && hasPoster && (campaign.theme == 'christmas' || campaign.theme == 'newyear')) {
+      return HolidayCampaignCard(campaign: campaign);
+    }
     final count = heroPhotos.length + (hasPoster ? 1 : 0);
     return Column(
       children: [
@@ -134,6 +137,67 @@ class _RideTodayHeroState extends State<RideTodayHero> {
           }),
         ),
       ],
+    );
+  }
+}
+
+class HolidayCampaignCard extends StatelessWidget {
+  const HolidayCampaignCard({super.key, required this.campaign});
+  final BrandCampaign campaign;
+
+  @override
+  Widget build(BuildContext context) {
+    final christmas = campaign.theme == 'christmas';
+    final ink = christmas ? const Color(0xFF12392D) : const Color(0xFF202144);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [ink, christmas ? const Color(0xFF20533E) : const Color(0xFF413465)],
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AspectRatio(
+              aspectRatio: 3 / 2,
+              child: Image.network(
+                Uri.parse(EvuddyApi.origin).resolve(campaign.heroImage).toString(),
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Image.asset(heroPhotos.first, fit: BoxFit.cover),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('EVUDDY · FESTIVE EDITION',
+                    style: GoogleFonts.plusJakartaSans(
+                      color: const Color(0xFFFFDA91), fontSize: 11,
+                      fontWeight: FontWeight.w800, letterSpacing: 1.4)),
+                  const SizedBox(height: 8),
+                  Text(campaign.welcomeTitle,
+                    style: GoogleFonts.plusJakartaSans(
+                      color: const Color(0xFFFFF8E8), fontSize: 28,
+                      height: 1.1, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 6),
+                  Text(christmas ? 'A brighter ride this Christmas.' : 'Ride into the new year.',
+                    style: GoogleFonts.plusJakartaSans(
+                      color: const Color(0xFFFFDA91), fontSize: 15, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  Text(campaign.welcomeBody,
+                    style: GoogleFonts.plusJakartaSans(
+                      color: const Color(0xFFE4EFE7), fontSize: 13, height: 1.5)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
