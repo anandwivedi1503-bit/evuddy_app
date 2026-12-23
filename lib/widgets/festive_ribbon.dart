@@ -13,7 +13,7 @@ class FestiveRibbon extends StatelessWidget {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
@@ -35,12 +35,12 @@ class FestiveRibbon extends StatelessWidget {
               child: Image.network(
                 Uri.parse(EvuddyApi.origin).resolve(campaign.heroImage).toString(),
                 width: double.infinity,
-                height: 104,
+                height: 152,
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => const SizedBox.shrink(),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 14),
           ],
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,

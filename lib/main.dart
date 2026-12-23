@@ -79,7 +79,11 @@ class _EvuddySplashScreenState extends State<EvuddySplashScreen>
     _hold = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
     _toWhite = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
     _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
-    _bg = ColorTween(begin: Evuddy.rapidoYellow, end: Evuddy.wash).animate(
+    final campaign = BrandCalendar.instance.campaign;
+    final startColor = campaign == null
+        ? Evuddy.rapidoYellow
+        : Color.lerp(campaign.accent, Colors.white, 0.72)!;
+    _bg = ColorTween(begin: startColor, end: Evuddy.wash).animate(
       CurvedAnimation(parent: _toWhite, curve: Curves.easeInOutCubic),
     );
     _logoScale = Tween<double>(begin: 1, end: 1.08).animate(
@@ -139,6 +143,7 @@ class _EvuddySplashScreenState extends State<EvuddySplashScreen>
       animation: Listenable.merge([_toWhite, _pulse]),
       builder: (context, _) {
         final color = _bg.value ?? Evuddy.rapidoYellow;
+        final campaign = BrandCalendar.instance.campaign;
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: SystemUiOverlayStyle(
             statusBarColor: Colors.transparent,
@@ -149,11 +154,38 @@ class _EvuddySplashScreenState extends State<EvuddySplashScreen>
           child: Scaffold(
             backgroundColor: color,
             body: Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 40),
-                child: ScaleTransition(
-                  scale: _logoScale,
-                  child: const EvuddySplashMark(),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ScaleTransition(scale: _logoScale, child: const EvuddySplashMark()),
+                    if (campaign != null) ...[
+                      const SizedBox(height: 24),
+                      if (campaign.heroImage.trim().isNotEmpty) ...[
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(20),
+                          child: Image.network(
+                            Uri.parse(EvuddyApi.origin).resolve(campaign.heroImage).toString(),
+                            width: 320,
+                            height: 130,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      Text(
+                        campaign.welcomeTitle,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Evuddy.ink,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
