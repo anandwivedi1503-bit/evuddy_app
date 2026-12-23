@@ -192,11 +192,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ],
                     const SizedBox(height: 18),
+                    BookSearchBar(onBook: () => _book()),
+                    const SizedBox(height: 16),
                     const RideTodayHero(),
                     const SizedBox(height: 18),
                     OfferAdCarousel(onBook: () => _book()),
                     const SizedBox(height: 16),
-                    BookSearchBar(onBook: () => _book()),
                     const SizedBox(height: 22),
                     const SizedBox(height: 22),
                     Text(

@@ -6,6 +6,8 @@ import 'package:google_fonts/google_fonts.dart';
 import '../api/partner_pdf.dart';
 import '../fleet_calculator_screen.dart';
 import '../theme/evuddy.dart';
+import '../api/evuddy_api.dart';
+import '../services/brand_calendar.dart';
 import 'chrome.dart';
 
 const heroPhotos = [
@@ -31,10 +33,13 @@ class _RideTodayHeroState extends State<RideTodayHero> {
   @override
   void initState() {
     super.initState();
-    timer = Timer.periodic(const Duration(seconds: 4), (_) {
-      if (!page.hasClients) return;
+    timer = Timer.periodic(const Duration(seconds: 7), (_) {
+      if (!mounted || !page.hasClients || !TickerMode.of(context)) return;
+      if (MediaQuery.disableAnimationsOf(context)) return;
+      final count = heroPhotos.length +
+          (BrandCalendar.instance.campaign?.heroImage.isNotEmpty == true ? 1 : 0);
       page.animateToPage(
-        (index + 1) % heroPhotos.length,
+        (index + 1) % count,
         duration: const Duration(milliseconds: 650),
         curve: Curves.easeInOutCubic,
       );
@@ -50,23 +55,62 @@ class _RideTodayHeroState extends State<RideTodayHero> {
 
   @override
   Widget build(BuildContext context) {
+    final campaign = BrandCalendar.instance.campaign;
+    final hasPoster = campaign != null && campaign.heroImage.trim().isNotEmpty;
+    final count = heroPhotos.length + (hasPoster ? 1 : 0);
     return Column(
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(22),
           child: SizedBox(
-            height: 210,
+            height: 244,
             width: double.infinity,
             child: PageView.builder(
               controller: page,
               onPageChanged: (i) => setState(() => index = i),
-              itemCount: heroPhotos.length,
+              itemCount: count,
               itemBuilder: (context, i) {
-                return Image.asset(
-                  heroPhotos[i],
-                  fit: BoxFit.cover,
-                  alignment: Alignment.center,
-                  filterQuality: FilterQuality.high,
+                final poster = hasPoster && i == 0;
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (poster)
+                      Image.network(
+                        Uri.parse(EvuddyApi.origin).resolve(campaign!.heroImage).toString(),
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Image.asset(heroPhotos.first, fit: BoxFit.cover),
+                      )
+                    else
+                      Image.asset(
+                        heroPhotos[(i - (hasPoster ? 1 : 0)) % heroPhotos.length],
+                        fit: BoxFit.cover,
+                        filterQuality: FilterQuality.high,
+                      ),
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0x22000000), Color(0xCC071C13)],
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: 18, right: 18, bottom: 18,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(poster ? 'EVUDDY · SEASONAL' : 'EVUDDY · ELECTRIC RIDES',
+                            style: const TextStyle(color: Color(0xFFD9FF62), fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+                          const SizedBox(height: 5),
+                          Text(poster ? campaign!.welcomeTitle : 'Ride farther. Work your way.',
+                            maxLines: 2, overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.plusJakartaSans(color: Colors.white, fontSize: 25, height: 1.12, fontWeight: FontWeight.w800)),
+                        ],
+                      ),
+                    ),
+                  ],
                 );
               },
             ),
@@ -75,7 +119,7 @@ class _RideTodayHeroState extends State<RideTodayHero> {
         const SizedBox(height: 10),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
-          children: List.generate(heroPhotos.length, (i) {
+          children: List.generate(count, (i) {
             final on = i == index;
             return AnimatedContainer(
               duration: const Duration(milliseconds: 200),

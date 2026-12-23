@@ -80,11 +80,13 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
       listenable: BrandCalendar.instance,
       builder: (context, _) {
         final ribbon = BrandCalendar.instance.campaign;
+        final indicator = ribbon?.accent ?? Evuddy.rapidoYellow;
+        final indicatorInk = indicator.computeLuminance() >= 0.179 ? Colors.black : Colors.white;
         return Scaffold(
           backgroundColor: Colors.white,
           body: Column(
             children: [
-              if (ribbon != null) ...[
+              if (ribbon != null && (index != 0 || ribbon.heroImage.trim().isEmpty)) ...[
                 const SizedBox(height: 4),
                 FestiveRibbon(campaign: ribbon),
                 const SizedBox(height: 4),
@@ -122,23 +124,23 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
             elevation: 8,
             shadowColor: const Color(0x14000000),
             surfaceTintColor: Colors.white,
-            indicatorColor: Evuddy.rapidoYellow,
+            indicatorColor: indicator,
             height: 72,
             labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-            destinations: const [
+            destinations: [
               NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home_rounded, color: Evuddy.ink),
+                icon: const Icon(Icons.home_outlined),
+                selectedIcon: Icon(Icons.home_rounded, color: indicatorInk),
                 label: 'Home',
               ),
               NavigationDestination(
-                icon: Icon(Icons.electric_moped_outlined),
-                selectedIcon: Icon(Icons.electric_moped_rounded, color: Evuddy.ink),
+                icon: const Icon(Icons.electric_moped_outlined),
+                selectedIcon: Icon(Icons.electric_moped_rounded, color: indicatorInk),
                 label: 'Book EV',
               ),
               NavigationDestination(
-                icon: Icon(Icons.person_outline_rounded),
-                selectedIcon: Icon(Icons.person_rounded, color: Evuddy.ink),
+                icon: const Icon(Icons.person_outline_rounded),
+                selectedIcon: Icon(Icons.person_rounded, color: indicatorInk),
                 label: 'Account',
               ),
             ],

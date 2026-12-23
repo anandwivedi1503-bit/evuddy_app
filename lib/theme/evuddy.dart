@@ -89,7 +89,7 @@ class Evuddy {
       scaffoldBackgroundColor: paper,
       colorScheme: ColorScheme.light(
         primary: primary,
-        onPrimary: paper,
+        onPrimary: primary.computeLuminance() >= 0.179 ? Colors.black : paper,
         secondary: magenta,
         surface: paper,
       ),
