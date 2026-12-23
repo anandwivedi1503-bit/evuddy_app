@@ -126,6 +126,11 @@ class _UploadDocumentsScreenState extends State<UploadDocumentsScreen> {
 
   Future<void> _complete() async {
     final d = registrationDraft;
+    if ((d.reference1DocumentPath != null || d.reference2DocumentPath != null) &&
+        !d.referenceDataConsentAccepted) {
+      setState(() => error = 'Confirm that your references agreed to share these documents for EVUDDY verification.');
+      return;
+    }
     if (d.aadhaarFrontPath == null ||
         d.aadhaarBackPath == null ||
         d.profilePhotoPath == null) {
@@ -169,6 +174,18 @@ class _UploadDocumentsScreenState extends State<UploadDocumentsScreen> {
         'profile',
         purpose: 'profile-photo',
       );
+      final reference1Document = await _up(
+        d.reference1DocumentPath,
+        'Reference 1 document',
+        'reference-1',
+        purpose: 'reference-document',
+      );
+      final reference2Document = await _up(
+        d.reference2DocumentPath,
+        'Reference 2 document',
+        'reference-2',
+        purpose: 'reference-document',
+      );
       setState(() => progress = 'Creating your rider account…');
       final token = await _token();
       final body = <String, dynamic>{
@@ -193,8 +210,16 @@ class _UploadDocumentsScreenState extends State<UploadDocumentsScreen> {
         'activeRideLocationConsentAccepted': true,
         'reference1Name': d.reference1Name,
         'reference1Phone': d.reference1Phone,
+        'reference1Address': d.reference1Address,
+        if (reference1Document.isNotEmpty)
+          'reference1DocumentPublicId': reference1Document,
         'reference2Name': d.reference2Name,
         'reference2Phone': d.reference2Phone,
+        'reference2Address': d.reference2Address,
+        if (reference2Document.isNotEmpty)
+          'reference2DocumentPublicId': reference2Document,
+        'currentAddress': d.currentAddress,
+        'referenceDataConsentAccepted': d.referenceDataConsentAccepted,
       };
       if (lf.isNotEmpty) body['licenseFrontUrl'] = lf;
       if (lb.isNotEmpty) body['licenseBackUrl'] = lb;
@@ -301,6 +326,27 @@ class _UploadDocumentsScreenState extends State<UploadDocumentsScreen> {
           icon: Icons.person_outline_rounded,
           selected: d.profilePhoto,
           onTap: () => _pick((p) => d.profilePhotoPath = p),
+        ),
+        const SizedBox(height: 8),
+        const InfoNote(text: 'Reference documents are optional. Reference images are stored as authenticated files and are visible only through the authorized KYC dashboard.'),
+        const SizedBox(height: 8),
+        DocTile(
+          title: 'Reference 1 document',
+          subtitle: 'Optional · image of a reference document',
+          icon: Icons.folder_shared_outlined,
+          selected: d.reference1DocumentPath == null
+              ? ''
+              : File(d.reference1DocumentPath!).uri.pathSegments.last,
+          onTap: () => _pick((p) => d.reference1DocumentPath = p),
+        ),
+        DocTile(
+          title: 'Reference 2 document',
+          subtitle: 'Optional · image of a reference document',
+          icon: Icons.folder_shared_outlined,
+          selected: d.reference2DocumentPath == null
+              ? ''
+              : File(d.reference2DocumentPath!).uri.pathSegments.last,
+          onTap: () => _pick((p) => d.reference2DocumentPath = p),
         ),
         const SizedBox(height: 12),
         TextFormField(

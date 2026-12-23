@@ -24,7 +24,11 @@ class _KycDetailsScreenState extends State<KycDetailsScreen> {
   late final TextEditingController r1p;
   late final TextEditingController r2n;
   late final TextEditingController r2p;
+  late final TextEditingController currentAddress;
+  late final TextEditingController r1a;
+  late final TextEditingController r2a;
   String pickupCityAck = registrationDraft.pickupCityAck;
+  bool referenceDataConsentAccepted = registrationDraft.referenceDataConsentAccepted;
   String? error;
 
   @override
@@ -39,11 +43,14 @@ class _KycDetailsScreenState extends State<KycDetailsScreen> {
     r1p = TextEditingController(text: d.reference1Phone);
     r2n = TextEditingController(text: d.reference2Name);
     r2p = TextEditingController(text: d.reference2Phone);
+    currentAddress = TextEditingController(text: d.currentAddress);
+    r1a = TextEditingController(text: d.reference1Address);
+    r2a = TextEditingController(text: d.reference2Address);
   }
 
   @override
   void dispose() {
-    for (final c in [aadhaar, license, ig, fb, r1n, r1p, r2n, r2p]) {
+    for (final c in [aadhaar, license, ig, fb, r1n, r1p, r2n, r2p, currentAddress, r1a, r2a]) {
       c.dispose();
     }
     super.dispose();
@@ -88,16 +95,28 @@ class _KycDetailsScreenState extends State<KycDetailsScreen> {
       setState(() => error = 'Enter a valid Reference Person 2 phone number.');
       return;
     }
+    final hasReferenceDetails = r1n.text.trim().isNotEmpty || r1p.text.trim().isNotEmpty ||
+        r1a.text.trim().isNotEmpty || r2n.text.trim().isNotEmpty ||
+        r2p.text.trim().isNotEmpty || r2a.text.trim().isNotEmpty ||
+        registrationDraft.reference1DocumentPath != null || registrationDraft.reference2DocumentPath != null;
+    if (hasReferenceDetails && !referenceDataConsentAccepted) {
+      setState(() => error = 'Confirm that your references agreed to share these details for EVUDDY verification.');
+      return;
+    }
     registrationDraft
       ..pickupCityAck = pickupCityAck
       ..aadhaar = a
       ..drivingLicense = dl
       ..instagramId = ig.text.trim()
       ..facebookId = fb.text.trim()
+      ..currentAddress = currentAddress.text.trim()
       ..reference1Name = r1n.text.trim()
       ..reference1Phone = r1p.text.replaceAll(RegExp(r'\D'), '')
+      ..reference1Address = r1a.text.trim()
       ..reference2Name = r2n.text.trim()
-      ..reference2Phone = r2p.text.replaceAll(RegExp(r'\D'), '');
+      ..reference2Phone = r2p.text.replaceAll(RegExp(r'\D'), '')
+      ..reference2Address = r2a.text.trim()
+      ..referenceDataConsentAccepted = referenceDataConsentAccepted;
     await registrationDraft.persist();
     if (!mounted) return;
     Navigator.push(context, evuddyRoute(const UploadDocumentsScreen()));
@@ -221,6 +240,15 @@ class _KycDetailsScreenState extends State<KycDetailsScreen> {
         ),
         const SizedBox(height: 16),
         FormDeck(
+          eyebrow: 'Contact details',
+          title: 'Current address',
+          icon: Icons.home_rounded,
+          children: [
+            EvuddyField(label: 'CURRENT HOME ADDRESS', hint: 'Optional · where you currently live', controller: currentAddress, maxLength: 500),
+          ],
+        ),
+        const SizedBox(height: 16),
+        FormDeck(
           eyebrow: 'Yard contacts',
           title: 'References',
           icon: Icons.groups_rounded,
@@ -238,6 +266,8 @@ class _KycDetailsScreenState extends State<KycDetailsScreen> {
               voiceKind: VoiceKind.phone,
             ),
             const SizedBox(height: 16),
+            EvuddyField(label: 'REFERENCE 1 HOME ADDRESS', hint: 'Optional', controller: r1a, maxLength: 500),
+            const SizedBox(height: 16),
             EvuddyField(label: 'REFERENCE 2 NAME', hint: 'Optional', controller: r2n, voiceKind: VoiceKind.name),
             const SizedBox(height: 16),
             EvuddyField(
@@ -249,6 +279,16 @@ class _KycDetailsScreenState extends State<KycDetailsScreen> {
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               prefix: const PhonePrefix(),
               voiceKind: VoiceKind.phone,
+            ),
+            const SizedBox(height: 16),
+            EvuddyField(label: 'REFERENCE 2 HOME ADDRESS', hint: 'Optional', controller: r2a, maxLength: 500),
+            const SizedBox(height: 12),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: referenceDataConsentAccepted,
+              title: const Text('I have permission to share reference details/documents for EVUDDY verification. KYC access is limited to authorized staff.'),
+              onChanged: (value) => setState(() => referenceDataConsentAccepted = value == true),
             ),
           ],
         ),

@@ -31,16 +31,22 @@ class RegistrationDraft {
   String drivingLicense = '';
   String instagramId = '';
   String facebookId = '';
+  String currentAddress = '';
   String reference1Name = '';
   String reference1Phone = '';
+  String reference1Address = '';
   String reference2Name = '';
   String reference2Phone = '';
+  String reference2Address = '';
+  bool referenceDataConsentAccepted = false;
 
   String? aadhaarFrontPath;
   String? aadhaarBackPath;
   String? licenseFrontPath;
   String? licenseBackPath;
   String? profilePhotoPath;
+  String? reference1DocumentPath;
+  String? reference2DocumentPath;
   String profilePhotoUrl = '';
 
   String? riderId;
@@ -143,15 +149,21 @@ class RegistrationDraft {
     drivingLicense = '';
     instagramId = '';
     facebookId = '';
+    currentAddress = '';
     reference1Name = '';
     reference1Phone = '';
+    reference1Address = '';
     reference2Name = '';
     reference2Phone = '';
+    reference2Address = '';
+    referenceDataConsentAccepted = false;
     aadhaarFrontPath = null;
     aadhaarBackPath = null;
     licenseFrontPath = null;
     licenseBackPath = null;
     profilePhotoPath = null;
+    reference1DocumentPath = null;
+    reference2DocumentPath = null;
     riderId = null;
     approvalStatus = '';
     bookingEnabled = false;
@@ -409,6 +421,16 @@ class RegistrationDraft {
       if (path != null && path.isNotEmpty) profilePhotoPath = path;
       instagramId = m['instagramId']?.toString() ?? instagramId;
       facebookId = m['facebookId']?.toString() ?? facebookId;
+      currentAddress = m['currentAddress']?.toString() ?? currentAddress;
+      reference1Name = m['reference1Name']?.toString() ?? reference1Name;
+      reference1Phone = m['reference1Phone']?.toString() ?? reference1Phone;
+      reference1Address = m['reference1Address']?.toString() ?? reference1Address;
+      reference2Name = m['reference2Name']?.toString() ?? reference2Name;
+      reference2Phone = m['reference2Phone']?.toString() ?? reference2Phone;
+      reference2Address = m['reference2Address']?.toString() ?? reference2Address;
+      referenceDataConsentAccepted = m['referenceDataConsentAccepted'] == true;
+      reference1DocumentPath = m['reference1DocumentPath']?.toString();
+      reference2DocumentPath = m['reference2DocumentPath']?.toString();
       comingThrough = m['comingThrough']?.toString() ?? comingThrough;
       referralCode = m['referralCode']?.toString() ?? referralCode;
       riderAgreementAccepted = m['riderAgreementAccepted'] == true;
@@ -485,6 +507,16 @@ class RegistrationDraft {
           if (profilePhotoPath != null) 'profilePhotoPath': profilePhotoPath,
           'instagramId': instagramId,
           'facebookId': facebookId,
+          'currentAddress': currentAddress,
+          'reference1Name': reference1Name,
+          'reference1Phone': reference1Phone,
+          'reference1Address': reference1Address,
+          'reference2Name': reference2Name,
+          'reference2Phone': reference2Phone,
+          'reference2Address': reference2Address,
+          'referenceDataConsentAccepted': referenceDataConsentAccepted,
+          if (reference1DocumentPath != null) 'reference1DocumentPath': reference1DocumentPath,
+          if (reference2DocumentPath != null) 'reference2DocumentPath': reference2DocumentPath,
           'comingThrough': comingThrough,
           'referralCode': referralCode,
           'riderAgreementAccepted': riderAgreementAccepted,

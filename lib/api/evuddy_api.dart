@@ -406,9 +406,10 @@ class EvuddyApi {
     final streamed = await req.send().timeout(const Duration(seconds: 45));
     final r = await http.Response.fromStream(streamed);
     final j = _json(r);
-    final url =
-        j['url']?.toString() ??
-        (j['data'] is Map ? (j['data'] as Map)['url']?.toString() : null);
+    final url = purpose == 'reference-document'
+        ? j['referenceDocumentPublicId']?.toString()
+        : j['url']?.toString() ??
+            (j['data'] is Map ? (j['data'] as Map)['url']?.toString() : null);
     if (j['success'] == true && url != null && url.isNotEmpty) return url;
     throw ApiException(
       j['error']?.toString() ??

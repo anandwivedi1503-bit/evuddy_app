@@ -1853,17 +1853,6 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
       );
       return;
     }
-    if (!start &&
-        current != null &&
-        current.inRide &&
-        !_hasRideStartEvidence(current)) {
-      setState(
-        () => error = _startEvidenceLoading
-            ? 'Checking the starting battery photos. Try again in a moment.'
-            : 'Capture and save the starting battery and scooter meter photos before generating the ride-end OTP.',
-      );
-      return;
-    }
     if (!start && current != null && !current.isPeriodicRental && _remainingCharge(current) > 0.009) {
       setState(
         () => error =
@@ -2747,12 +2736,15 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
           ),
         ] else if (b.inRide &&
             (due <= 0.009 || b.isPeriodicRental) &&
-            !b.isRentToOwn &&
-            _hasRideStartEvidence(b)) ...[
+            !b.isRentToOwn) ...[
           const SizedBox(height: 12),
           RideSwipeBar(
             label: 'Slide to end ride',
-            hint: b.isPeriodicRental ? 'At the yard, slide to generate the return OTP. Used periods are settled on return.' : 'Remaining is ₹0. You are at the yard. Slide to generate ride-end OTP.',
+            hint: !_hasRideStartEvidence(b)
+                ? 'Starting battery photos are missing. You can still return the scooter; the yard must record final return evidence and the missing start check will be flagged for review.'
+                : b.isPeriodicRental
+                    ? 'At the yard, slide to generate the return OTP. Used periods are settled on return.'
+                    : 'Remaining is ₹0. You are at the yard. Slide to generate ride-end OTP.',
             busy: busy,
             onConfirm: () => _ride(false),
           ),
