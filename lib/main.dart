@@ -11,6 +11,7 @@ import 'services/trip_countdown_store.dart';
 import 'shell.dart';
 import 'state/registration_draft.dart';
 import 'theme/evuddy.dart';
+import 'widgets/holiday_home.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -144,6 +145,33 @@ class _EvuddySplashScreenState extends State<EvuddySplashScreen>
       builder: (context, _) {
         final color = _bg.value ?? Evuddy.rapidoYellow;
         final campaign = BrandCalendar.instance.campaign;
+        if (campaign != null && isHolidayCampaign(campaign)) {
+          return Scaffold(
+            backgroundColor: holidayInk(campaign),
+            body: SafeArea(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const EvuddySplashMark(),
+                      const SizedBox(height: 24),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(24),
+                        child: Image.asset(holidayPosterAsset(campaign), fit: BoxFit.contain),
+                      ),
+                      const SizedBox(height: 20),
+                      Text(campaign.welcomeTitle, textAlign: TextAlign.center,
+                        style: const TextStyle(color: Color(0xFFFFE5B1),
+                          fontSize: 26, fontWeight: FontWeight.w800)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: SystemUiOverlayStyle(
             statusBarColor: Colors.transparent,

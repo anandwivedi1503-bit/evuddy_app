@@ -7,6 +7,7 @@ import 'home_screen.dart';
 import 'security_alerts_screen.dart';
 import 'services/brand_calendar.dart';
 import 'widgets/festive_ribbon.dart';
+import 'widgets/holiday_home.dart';
 import 'widgets/rider_safety_top_bar.dart';
 import 'state/registration_draft.dart';
 import 'theme/evuddy.dart';
@@ -86,7 +87,8 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
           backgroundColor: Colors.white,
           body: Column(
             children: [
-              if (ribbon != null && (index != 0 || ribbon.heroImage.trim().isEmpty)) ...[
+              if (ribbon != null && !isHolidayCampaign(ribbon) &&
+                  (index != 0 || ribbon.heroImage.trim().isEmpty)) ...[
                 const SizedBox(height: 4),
                 FestiveRibbon(campaign: ribbon),
                 const SizedBox(height: 4),

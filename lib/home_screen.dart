@@ -18,6 +18,9 @@ import 'widgets/chrome.dart';
 import 'widgets/fares.dart';
 import 'widgets/promo.dart';
 import 'widgets/scenes.dart';
+import 'widgets/holiday_home.dart';
+import 'services/brand_calendar.dart';
+import 'package:flutter/services.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -27,12 +30,21 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final _plansKey = GlobalKey();
+  final _hubsKey = GlobalKey();
+  void _scrollTo(GlobalKey key) {
+    final target = key.currentContext;
+    if (target != null) {
+      Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 450), curve: Curves.easeInOut);
+    }
+  }
   List<EvuddyHub> hubs = [];
   bool loadingHubs = true;
   @override
   void initState() {
     super.initState();
     riderSessionTick.addListener(_onTick);
+    BrandCalendar.instance.addListener(_onTick);
     _load();
     unawaited(_refreshCatalog());
   }
@@ -49,6 +61,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     riderSessionTick.removeListener(_onTick);
+    BrandCalendar.instance.removeListener(_onTick);
     super.dispose();
   }
 
@@ -116,8 +129,13 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final d = registrationDraft;
+    final campaign = BrandCalendar.instance.campaign;
+    final holiday = isHolidayCampaign(campaign);
+    final holidayColor = holiday ? holidayInk(campaign!) : Colors.white;
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: holiday
+          ? (campaign!.theme == 'christmas' ? const Color(0xFFF3F7EF) : const Color(0xFFF3F1FA))
+          : Colors.white,
       body: RefreshIndicator(
         color: Evuddy.green,
         onRefresh: _load,
@@ -128,17 +146,28 @@ class _HomeScreenState extends State<HomeScreen> {
           slivers: [
             SliverAppBar(
               pinned: true,
-              backgroundColor: Colors.white,
+              backgroundColor: holidayColor,
               elevation: 0,
               toolbarHeight: 72,
-              title: const EvuddyLogo(height: 42),
+              systemOverlayStyle: holiday
+                  ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+              flexibleSpace: holiday
+                  ? CustomPaint(painter: HolidayHeaderPainter(campaign!.theme == 'christmas'))
+                  : null,
+              title: holiday
+                  ? Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(30)),
+                      child: const EvuddyLogo(height: 36),
+                    )
+                  : const EvuddyLogo(height: 42),
               centerTitle: true,
               automaticallyImplyLeading: false,
               actions: [
                 IconButton(
                   tooltip: 'Call helpdesk',
                   onPressed: dialHelpdesk,
-                  icon: const Icon(Icons.phone_outlined, color: Evuddy.ink),
+                  icon: Icon(Icons.phone_outlined, color: holiday ? const Color(0xFFFFD994) : Evuddy.ink),
                 ),
               ],
             ),
@@ -148,6 +177,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (holiday) ...[
+                      HolidayHomePoster(campaign: campaign!, onBook: () => _book()),
+                      const SizedBox(height: 22),
+                    ],
                     Text(
                       d.canBook
                           ? (d.fullName.isEmpty
@@ -194,15 +227,23 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(height: 18),
                     BookSearchBar(onBook: () => _book()),
                     const SizedBox(height: 16),
-                    const RideTodayHero(),
+                    if (holiday) ...[
+                      HolidayExploreTiles(campaign: campaign!,
+                        onPlans: () => _scrollTo(_plansKey), onHubs: () => _scrollTo(_hubsKey)),
+                      const SizedBox(height: 20),
+                    ],
+                    if (!holiday) const RideTodayHero(),
                     const SizedBox(height: 18),
                     OfferAdCarousel(onBook: () => _book()),
                     const SizedBox(height: 16),
                     const SizedBox(height: 22),
                     const SizedBox(height: 22),
                     Text(
-                      'RIDE PLANS',
-                      style: Theme.of(context).textTheme.labelSmall,
+                      holiday ? 'FESTIVE RIDE PLANS' : 'RIDE PLANS',
+                      key: _plansKey,
+                      style: holiday ? GoogleFonts.plusJakartaSans(
+                        color: holidayColor, fontSize: 16, fontWeight: FontWeight.w800,
+                        letterSpacing: 1.1) : Theme.of(context).textTheme.labelSmall,
                     ),
                     const SizedBox(height: 10),
                     FareGrid(onPick: (fare) => _book(fare: fare)),
@@ -265,6 +306,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(height: 22),
                     Text(
                       'NEARBY HUBS',
+                      key: _hubsKey,
                       style: Theme.of(context).textTheme.labelSmall,
                     ),
                     const SizedBox(height: 10),
