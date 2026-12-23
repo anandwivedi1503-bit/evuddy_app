@@ -10,6 +10,9 @@ class VoiceFill {
   static final SpeechToText _speech = SpeechToText();
   static bool _ready = false;
   static String? localeId;
+  static Object? _owner;
+  static void Function(String)? _activeError;
+  static void Function(String)? _activeStatus;
 
   static Future<bool> ensure({void Function(String message)? onError}) async {
     final mic = await Permission.microphone.request();
@@ -19,8 +22,8 @@ class VoiceFill {
     }
     if (_ready && _speech.isAvailable) return true;
     _ready = await _speech.initialize(
-      onError: (e) => onError?.call(_friendly(e.errorMsg)),
-      onStatus: (_) {},
+      onError: (e) => _activeError?.call(_friendly(e.errorMsg)),
+      onStatus: (status) => _activeStatus?.call(status),
     );
     if (!_ready) {
       onError?.call('Speech is not set up on this phone. Install Google app / Speech Services.');
@@ -144,6 +147,17 @@ class VoiceMicButton extends StatefulWidget {
 class _VoiceMicButtonState extends State<VoiceMicButton> {
   bool listening = false;
 
+  @override
+  void dispose() {
+    if (identical(VoiceFill._owner, this)) {
+      VoiceFill._owner = null;
+      VoiceFill._activeError = null;
+      VoiceFill._activeStatus = null;
+      VoiceFill._speech.cancel();
+    }
+    super.dispose();
+  }
+
   void _toast(String msg) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
@@ -152,17 +166,33 @@ class _VoiceMicButtonState extends State<VoiceMicButton> {
   Future<void> _tap() async {
     if (listening) {
       await VoiceFill._speech.stop();
-      setState(() => listening = false);
+      if (mounted) setState(() => listening = false);
       return;
     }
+    if (VoiceFill._owner != null && !identical(VoiceFill._owner, this)) {
+      VoiceFill._activeStatus?.call('notListening');
+      await VoiceFill._speech.stop();
+      if (!mounted) return;
+    }
+    VoiceFill._owner = this;
+    VoiceFill._activeError = (message) {
+      if (!mounted) return;
+      setState(() => listening = false);
+      _toast(message);
+    };
+    VoiceFill._activeStatus = (status) {
+      if (mounted && (status == 'done' || status == 'notListening')) {
+        setState(() => listening = false);
+      }
+    };
     final ok = await VoiceFill.ensure(onError: _toast);
-    if (!ok) return;
+    if (!ok || !mounted) return;
     setState(() => listening = true);
     try {
       await VoiceFill._speech.listen(
         onResult: (r) {
           final words = r.recognizedWords.trim();
-          if (words.length < 2) return;
+          if (!mounted || words.length < 2) return;
           if (r.finalResult || words.length >= 3) {
             widget.onResult(VoiceFill.extract(words, widget.kind));
           }
