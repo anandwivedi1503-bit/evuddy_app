@@ -327,6 +327,22 @@ class _UploadDocumentsScreenState extends State<UploadDocumentsScreen> {
           selected: d.profilePhoto,
           onTap: () => _pick((p) => d.profilePhotoPath = p),
         ),
+        const SizedBox(height: 12),
+        TextFormField(
+          initialValue: d.referralCode,
+          textCapitalization: TextCapitalization.characters,
+          maxLength: 16,
+          decoration: const InputDecoration(
+            labelText: 'Rider referral code (optional)',
+            hintText: 'Enter the code shared by an EVUDDY rider',
+            helperText: 'Referral rewards require approved KYC and seven paid ride days.',
+            border: OutlineInputBorder(),
+          ),
+          onChanged: (value) {
+            d.referralCode = value.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+            unawaited(d.persist());
+          },
+        ),
         const SizedBox(height: 8),
         const InfoNote(text: 'Reference documents are optional. Reference images are stored as authenticated files and are visible only through the authorized KYC dashboard.'),
         const SizedBox(height: 8),
@@ -349,22 +365,6 @@ class _UploadDocumentsScreenState extends State<UploadDocumentsScreen> {
           onTap: () => _pick((p) => d.reference2DocumentPath = p),
         ),
         const SizedBox(height: 12),
-        TextFormField(
-          initialValue: d.referralCode,
-          textCapitalization: TextCapitalization.characters,
-          maxLength: 16,
-          decoration: const InputDecoration(
-            labelText: 'Rider referral code (optional)',
-            hintText: 'Enter the code shared by an EVUDDY rider',
-            helperText: 'Referral rewards require approved KYC and seven paid ride days.',
-            border: OutlineInputBorder(),
-          ),
-          onChanged: (value) {
-            d.referralCode = value.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
-            unawaited(d.persist());
-          },
-        ),
-        const SizedBox(height: 8),
         Card(
           color: const Color(0xFFFFF8E7),
           child: Padding(
