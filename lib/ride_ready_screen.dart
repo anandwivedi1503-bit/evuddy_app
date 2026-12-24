@@ -3079,6 +3079,27 @@ class _RideReadyScreenState extends State<RideReadyScreen> {
               label: 'Request cash payment at the yard',
               onPressed: busy ? null : () => _setCashAtYard(true),
             ),
+            const SizedBox(height: 8),
+            EvuddyGhostButton(
+              label: 'Pay using Kotak UPI QR',
+              onPressed: busy ? null : () => showDialog<void>(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  title: const Text('Kotak UPI payment'),
+                  content: SingleChildScrollView(child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Pay ${CatalogRates.inr(cashDueNow)} to SHUBHRAX MOBILITY LIMITED.'),
+                      const SizedBox(height: 12),
+                      Image.asset('assets/holiday/kotak-upi-qr.jpg', fit: BoxFit.contain),
+                      const SizedBox(height: 12),
+                      const Text('Keep the bank reference. EVUDDY staff must confirm receipt before pickup eligibility updates. Refresh after confirmation.'),
+                    ],
+                  )),
+                  actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close'))],
+                ),
+              ),
+            ),
             if (walletCovers) ...[
               const SizedBox(height: 8),
               EvuddyGhostButton(

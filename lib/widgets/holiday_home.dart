@@ -7,7 +7,7 @@ bool isHolidayCampaign(BrandCampaign? campaign) =>
     campaign != null && (campaign.theme == 'christmas' || campaign.theme == 'newyear');
 
 Color holidayInk(BrandCampaign campaign) => campaign.theme == 'christmas'
-    ? const Color(0xFF103A2B) : const Color(0xFF252047);
+    ? const Color(0xFF79151F) : const Color(0xFF252047);
 
 String holidayPosterAsset(BrandCampaign campaign) => campaign.theme == 'christmas'
     ? 'assets/holiday/christmas.webp' : 'assets/holiday/newyear.webp';
@@ -69,7 +69,7 @@ class HolidayHomePoster extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(16, 12, 12, 14),
                   child: Row(
                     children: [
-                      Expanded(child: Text(christmas ? 'Celebrate the season, ride electric.' : 'A fresh year of electric rides.',
+                      Expanded(child: Text(christmas ? 'Celebrate the season on electric wheels. Explore EVUDDY rental plans.' : 'A fresh year of electric rides.',
                         style: GoogleFonts.plusJakartaSans(color: const Color(0xFFFFE3AC),
                           fontSize: 13, height: 1.3, fontWeight: FontWeight.w700))),
                       const SizedBox(width: 10),

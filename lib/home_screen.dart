@@ -134,7 +134,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final holidayColor = holiday ? holidayInk(campaign!) : Colors.white;
     return Scaffold(
       backgroundColor: holiday
-          ? (campaign!.theme == 'christmas' ? const Color(0xFFF3F7EF) : const Color(0xFFF3F1FA))
+          ? (campaign!.theme == 'christmas' ? const Color(0xFFFFF5F3) : const Color(0xFFF3F1FA))
           : Colors.white,
       body: RefreshIndicator(
         color: Evuddy.green,
@@ -177,10 +177,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (holiday) ...[
-                      HolidayHomePoster(campaign: campaign!, onBook: () => _book()),
-                      const SizedBox(height: 22),
-                    ],
                     Text(
                       d.canBook
                           ? (d.fullName.isEmpty
@@ -223,6 +219,10 @@ class _HomeScreenState extends State<HomeScreen> {
                           );
                         },
                       ),
+                    ],
+                    if (holiday) ...[
+                      const SizedBox(height: 18),
+                      HolidayHomePoster(campaign: campaign!, onBook: () => _book()),
                     ],
                     const SizedBox(height: 18),
                     BookSearchBar(onBook: () => _book()),
